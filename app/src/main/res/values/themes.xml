@@ -9,6 +9,8 @@
         <item name="android:statusBarColor">@color/cf_surface</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:navigationBarColor">@color/cf_surface</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="q">false</item>
         <item name="android:windowBackground">@color/cf_bg</item>
     </style>
 </resources>
