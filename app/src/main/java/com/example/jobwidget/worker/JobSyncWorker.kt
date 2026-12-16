@@ -20,8 +20,9 @@ class JobSyncWorker(
 
     override suspend fun doWork(): Result {
         val repo = JobRepository()
-        val syncResult = repo.syncAllOrgs(applicationContext)
-        return if (syncResult.isSuccess) Result.success() else Result.retry()
+        val govtResult = repo.syncAllOrgs(applicationContext)
+        val privateResult = repo.syncPrivateCompanies(applicationContext)
+        return if (govtResult.isSuccess || privateResult.isSuccess) Result.success() else Result.retry()
     }
 
     companion object {

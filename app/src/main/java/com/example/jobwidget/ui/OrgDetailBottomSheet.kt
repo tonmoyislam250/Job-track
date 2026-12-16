@@ -16,6 +16,7 @@ import com.example.jobwidget.data.AppPreferences
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.GovtOrg
 import com.example.jobwidget.data.JobRepository
+import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.databinding.BottomSheetOrgDetailBinding
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -35,11 +36,13 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
 
     companion object {
         private const val ARG_ORG_ID = "arg_org_id"
+        private const val ARG_SECTOR = "arg_sector"
 
-        fun newInstance(orgId: Int): OrgDetailBottomSheet {
+        fun newInstance(orgId: Int, sector: JobSector = JobSector.GOVT): OrgDetailBottomSheet {
             return OrgDetailBottomSheet().apply {
                 arguments = Bundle().apply {
                     putInt(ARG_ORG_ID, orgId)
+                    putString(ARG_SECTOR, sector.name)
                 }
             }
         }
@@ -65,7 +68,10 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val orgId = arguments?.getInt(ARG_ORG_ID) ?: -1
-        val org = AppPreferences.loadCachedOrgs(requireContext()).firstOrNull { it.id == orgId }
+        val sector = arguments?.getString(ARG_SECTOR)?.let {
+            runCatching { JobSector.valueOf(it) }.getOrNull()
+        } ?: JobSector.GOVT
+        val org = AppPreferences.loadCachedOrgs(requireContext(), sector).firstOrNull { it.id == orgId }
         if (org == null) {
             dismissAllowingStateLoss()
             return
@@ -136,13 +142,18 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
         postAdapter.submitList(org.posts)
 
         val pdfUrl = org.circularPdfUrl
-        binding.btnOpenCircular.isEnabled = pdfUrl != null
-        binding.btnOpenCircular.alpha = if (pdfUrl != null) 1f else 0.5f
-        binding.btnOpenCircular.setOnClickListener {
-            if (pdfUrl != null) {
-                openPdfInApp(pdfUrl, "Job Circular", org.displayShortName)
-            } else {
-                Toast.makeText(requireContext(), "No circular PDF listed", Toast.LENGTH_SHORT).show()
+        if (org.sector == JobSector.PRIVATE && pdfUrl == null) {
+            binding.btnOpenCircular.visibility = View.GONE
+        } else {
+            binding.btnOpenCircular.visibility = View.VISIBLE
+            binding.btnOpenCircular.isEnabled = pdfUrl != null
+            binding.btnOpenCircular.alpha = if (pdfUrl != null) 1f else 0.5f
+            binding.btnOpenCircular.setOnClickListener {
+                if (pdfUrl != null) {
+                    openPdfInApp(pdfUrl, "Job Circular", org.displayShortName)
+                } else {
+                    Toast.makeText(requireContext(), "No circular PDF listed", Toast.LENGTH_SHORT).show()
+                }
             }
         }
 

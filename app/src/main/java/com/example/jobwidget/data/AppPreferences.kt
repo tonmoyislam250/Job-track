@@ -10,8 +10,11 @@ object AppPreferences {
     private const val PREFS_NAME = "govt_job_prefs"
     private const val KEY_BEARER_TOKEN = "bearer_token"
     private const val KEY_LAST_SYNC_MS = "last_sync_ms"
+    private const val KEY_LAST_PRIVATE_SYNC_MS = "last_private_sync_ms"
     private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_WIDGET_SECTOR_PREFIX = "widget_sector_"
     private const val CACHE_FILE_NAME = "cached_orgs_v1.json"
+    private const val PRIVATE_CACHE_FILE_NAME = "cached_private_orgs_v1.json"
 
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
@@ -37,9 +40,10 @@ object AppPreferences {
         saveToken(context, DEFAULT_BEARER_TOKEN)
     }
 
-    fun getLastSyncMs(context: Context): Long {
+    fun getLastSyncMs(context: Context, sector: JobSector = JobSector.GOVT): Long {
+        val key = if (sector == JobSector.PRIVATE) KEY_LAST_PRIVATE_SYNC_MS else KEY_LAST_SYNC_MS
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getLong(KEY_LAST_SYNC_MS, 0L)
+            .getLong(key, 0L)
     }
 
     fun getThemeMode(context: Context): String {
@@ -59,6 +63,19 @@ object AppPreferences {
         applyTheme(getThemeMode(context))
     }
 
+    fun getWidgetSector(context: Context, appWidgetId: Int): JobSector {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("$KEY_WIDGET_SECTOR_PREFIX$appWidgetId", JobSector.GOVT.name)
+        return raw?.let { runCatching { JobSector.valueOf(it) }.getOrNull() } ?: JobSector.GOVT
+    }
+
+    fun setWidgetSector(context: Context, appWidgetId: Int, sector: JobSector) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("$KEY_WIDGET_SECTOR_PREFIX$appWidgetId", sector.name)
+            .apply()
+    }
+
     private fun applyTheme(mode: String) {
         val delegateMode = when (mode) {
             THEME_LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
@@ -68,7 +85,12 @@ object AppPreferences {
         AppCompatDelegate.setDefaultNightMode(delegateMode)
     }
 
-    fun saveCachedOrgs(context: Context, orgs: List<GovtOrg>, syncTimeMs: Long = System.currentTimeMillis()) {
+    fun saveCachedOrgs(
+        context: Context,
+        orgs: List<GovtOrg>,
+        syncTimeMs: Long = System.currentTimeMillis(),
+        sector: JobSector = JobSector.GOVT
+    ) {
         val jsonArray = JSONArray()
         for (org in orgs) {
             val orgObj = JSONObject().apply {
@@ -82,6 +104,7 @@ object AppPreferences {
                 putOpt("deadlineDateIso", org.deadlineDateIso)
                 putOpt("advertisementFile", org.advertisementFile)
                 putOpt("applicationSite", org.applicationSite)
+                put("sector", org.sector.name)
                 val postsArr = JSONArray()
                 for (post in org.posts) {
                     postsArr.put(JSONObject().apply {
@@ -97,6 +120,7 @@ object AppPreferences {
                         if (post.minAge != null) put("minAge", post.minAge)
                         if (post.maxAge != null) put("maxAge", post.maxAge)
                         put("detailsLoaded", post.detailsLoaded)
+                        putOpt("metaSubtitle", post.metaSubtitle)
                     })
                 }
                 put("posts", postsArr)
@@ -104,17 +128,20 @@ object AppPreferences {
             jsonArray.put(orgObj)
         }
 
-        val cacheFile = File(context.filesDir, CACHE_FILE_NAME)
+        val fileName = if (sector == JobSector.PRIVATE) PRIVATE_CACHE_FILE_NAME else CACHE_FILE_NAME
+        val syncKey = if (sector == JobSector.PRIVATE) KEY_LAST_PRIVATE_SYNC_MS else KEY_LAST_SYNC_MS
+        val cacheFile = File(context.filesDir, fileName)
         cacheFile.writeText(jsonArray.toString())
 
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putLong(KEY_LAST_SYNC_MS, syncTimeMs)
+            .putLong(syncKey, syncTimeMs)
             .apply()
     }
 
-    fun loadCachedOrgs(context: Context): List<GovtOrg> {
-        val cacheFile = File(context.filesDir, CACHE_FILE_NAME)
+    fun loadCachedOrgs(context: Context, sector: JobSector = JobSector.GOVT): List<GovtOrg> {
+        val fileName = if (sector == JobSector.PRIVATE) PRIVATE_CACHE_FILE_NAME else CACHE_FILE_NAME
+        val cacheFile = File(context.filesDir, fileName)
         if (!cacheFile.exists()) return emptyList()
         return try {
             val arr = JSONArray(cacheFile.readText())
@@ -138,10 +165,14 @@ object AppPreferences {
                             applicationSite = p.optStringOrNull("applicationSite"),
                             minAge = if (p.has("minAge") && !p.isNull("minAge")) p.getInt("minAge") else null,
                             maxAge = if (p.has("maxAge") && !p.isNull("maxAge")) p.getInt("maxAge") else null,
-                            detailsLoaded = p.optBoolean("detailsLoaded", false)
+                            detailsLoaded = p.optBoolean("detailsLoaded", false),
+                            metaSubtitle = p.optStringOrNull("metaSubtitle")
                         )
                     )
                 }
+                val parsedSector = obj.optStringOrNull("sector")?.let {
+                    runCatching { JobSector.valueOf(it) }.getOrNull()
+                } ?: sector
                 list.add(
                     GovtOrg(
                         id = obj.getInt("id"),
@@ -154,7 +185,8 @@ object AppPreferences {
                         posts = posts,
                         deadlineDateIso = obj.optStringOrNull("deadlineDateIso"),
                         advertisementFile = obj.optStringOrNull("advertisementFile"),
-                        applicationSite = obj.optStringOrNull("applicationSite")
+                        applicationSite = obj.optStringOrNull("applicationSite"),
+                        sector = parsedSector
                     )
                 )
             }

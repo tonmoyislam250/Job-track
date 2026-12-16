@@ -5,14 +5,26 @@ import com.example.jobwidget.widget.JobDeadlineWidgetProvider
 import java.time.LocalDate
 
 class JobRepository(
-    private val apiClient: TeletalkApiClient = TeletalkApiClient()
+    private val apiClient: TeletalkApiClient = TeletalkApiClient(),
+    private val privateApiClient: BdjobsPrivateApiClient = BdjobsPrivateApiClient()
 ) {
-    fun getCachedOrgs(context: Context): List<GovtOrg> {
-        return AppPreferences.loadCachedOrgs(context)
+    fun getCachedOrgs(context: Context, sector: JobSector = JobSector.GOVT): List<GovtOrg> {
+        return AppPreferences.loadCachedOrgs(context, sector)
     }
 
-    fun getLastSyncMs(context: Context): Long {
-        return AppPreferences.getLastSyncMs(context)
+    fun getLastSyncMs(context: Context, sector: JobSector = JobSector.GOVT): Long {
+        return AppPreferences.getLastSyncMs(context, sector)
+    }
+
+    suspend fun syncPrivateCompanies(context: Context): Result<List<GovtOrg>> {
+        return try {
+            val companies = privateApiClient.fetchPrivateCompanies()
+            AppPreferences.saveCachedOrgs(context, companies, sector = JobSector.PRIVATE)
+            JobDeadlineWidgetProvider.notifyDataChanged(context)
+            Result.success(companies)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     suspend fun syncAllOrgs(context: Context): Result<List<GovtOrg>> {

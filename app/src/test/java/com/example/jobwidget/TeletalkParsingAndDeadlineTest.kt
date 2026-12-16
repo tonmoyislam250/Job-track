@@ -1,9 +1,11 @@
 package com.example.jobwidget
 
+import com.example.jobwidget.data.BdjobsPrivateApiClient
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.GovtOrg
 import com.example.jobwidget.data.JobPost
 import com.example.jobwidget.data.JobRepository
+import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.data.TeletalkApiClient
 import com.example.jobwidget.updater.AppUpdateManager
 import org.junit.Assert.assertEquals
@@ -186,5 +188,64 @@ class TeletalkParsingAndDeadlineTest {
         assertTrue(AppUpdateManager.isNewerVersion("1.0.1", "1.0"))
         assertFalse(AppUpdateManager.isNewerVersion("v1.0", "1.0"))
         assertFalse(AppUpdateManager.isNewerVersion("v0.9.9", "1.0"))
+    }
+
+    @Test
+    fun bdjobsPrivateApi_parsesAndGroupsCompanyPosts() {
+        val samplePrivateJson = """
+            {
+              "message": "Success",
+              "statuscode": "1",
+              "data": [
+                {
+                  "Jobid": "1568307",
+                  "jobTitle": "Chemist",
+                  "companyName": "Wasi Beauty Care",
+                  "deadlineDB": "2026-12-26T00:00:00Z",
+                  "experience": "0 to 4 years",
+                  "location": "Savar city",
+                  "Vacancies": 2,
+                  "Salary": {
+                    "MinSalary": 20000,
+                    "MaxSalary": 40000,
+                    "IsNegotiable": false,
+                    "HideSalary": false
+                  }
+                },
+                {
+                  "Jobid": "1568308",
+                  "jobTitle": "Quality Officer",
+                  "companyName": "Wasi Beauty Care",
+                  "deadlineDB": "2026-12-22T00:00:00Z",
+                  "experience": "1 to 3 years",
+                  "location": "Savar city",
+                  "Vacancies": 1,
+                  "Salary": {
+                    "MinSalary": 0,
+                    "MaxSalary": 0,
+                    "IsNegotiable": true,
+                    "HideSalary": false
+                  }
+                }
+              ],
+              "common": {
+                "totalpages": 100
+              }
+            }
+        """.trimIndent()
+
+        val (totalPages, orgs) = BdjobsPrivateApiClient.parsePrivateJobsPage(samplePrivateJson)
+        assertEquals(100, totalPages)
+        assertEquals(1, orgs.size)
+
+        val company = orgs.first()
+        assertEquals("Wasi Beauty Care", company.name)
+        assertEquals("PVT", company.shortName)
+        assertEquals(JobSector.PRIVATE, company.sector)
+        assertEquals("2026-12-22T00:00:00Z", company.deadlineDateIso)
+        assertEquals(2, company.posts.size)
+        assertEquals("2", company.posts[0].vacancy)
+        assertEquals("Savar city • 0 to 4 years • ৳20000–40000", company.posts[0].metaSubtitle)
+        assertEquals("https://bdjobs.com/h/details/1568307", company.posts[0].applicationSite)
     }
 }

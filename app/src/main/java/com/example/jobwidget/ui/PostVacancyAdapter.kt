@@ -42,12 +42,17 @@ class PostVacancyAdapter(
                 binding.tvPostTitleBn.visibility = View.GONE
             }
 
-            val ageText = if (post.minAge != null && post.maxAge != null) {
-                " • Age ${post.minAge}–${post.maxAge}"
+            val meta = post.metaSubtitle?.trim().orEmpty()
+            if (meta.isNotEmpty()) {
+                binding.tvPostMeta.text = meta
             } else {
-                ""
+                val ageText = if (post.minAge != null && post.maxAge != null) {
+                    " • Age ${post.minAge}–${post.maxAge}"
+                } else {
+                    ""
+                }
+                binding.tvPostMeta.text = "ID #${post.id}$ageText"
             }
-            binding.tvPostMeta.text = "ID #${post.id}$ageText"
 
             binding.tvVacancyCount.text = if (!post.detailsLoaded) {
                 "…"

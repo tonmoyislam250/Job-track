@@ -38,6 +38,8 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.example.jobwidget.ACTION_REFRESH_WIDGET" />
+                <action android:name="com.example.jobwidget.ACTION_WIDGET_TAB_GOVT" />
+                <action android:name="com.example.jobwidget.ACTION_WIDGET_TAB_PRIVATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

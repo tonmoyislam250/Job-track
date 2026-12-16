@@ -29,6 +29,7 @@ import com.example.jobwidget.data.AppPreferences
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.GovtOrg
 import com.example.jobwidget.data.JobRepository
+import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.databinding.ActivityMainBinding
 import com.example.jobwidget.ui.OrgDetailBottomSheet
 import com.example.jobwidget.ui.OrgGridAdapter
@@ -55,12 +56,14 @@ class MainActivity : AppCompatActivity() {
     private var allOrgs: List<GovtOrg> = emptyList()
     private var filterMode: FilterMode = FilterMode.ALL
     private var currentNavTab: NavTab = NavTab.JOBS
+    private var currentSector: JobSector = JobSector.GOVT
     private var searchQuery: String = ""
     private var pendingOrgIdToOpen: Int? = null
     private var pendingUpdateRelease: ReleaseInfo? = null
 
     companion object {
         private const val STATE_NAV_TAB = "state_nav_tab"
+        private const val STATE_SECTOR = "state_sector"
     }
 
     private val installPermissionLauncher = registerForActivityResult(
@@ -91,17 +94,33 @@ class MainActivity : AppCompatActivity() {
         } else {
             NavTab.JOBS
         }
+        currentSector = if (savedInstanceState?.getString(STATE_SECTOR) == JobSector.PRIVATE.name) {
+            JobSector.PRIVATE
+        } else {
+            JobSector.GOVT
+        }
 
-        pendingOrgIdToOpen = intent?.getIntExtra(JobDeadlineWidgetProvider.EXTRA_ORG_ID, -1)
-            ?.takeIf { it > 0 }
+        pendingOrgIdToOpen = intent?.getIntExtra(JobDeadlineWidgetProvider.EXTRA_ORG_ID, 0)
+            ?.takeIf { it != 0 }
+        val launchSector = intent?.getStringExtra(JobDeadlineWidgetProvider.EXTRA_SECTOR)?.let {
+            runCatching { JobSector.valueOf(it) }.getOrNull()
+        }
+        if (launchSector != null) {
+            currentSector = launchSector
+            currentNavTab = NavTab.JOBS
+        } else if (pendingOrgIdToOpen != null) {
+            currentSector = if (pendingOrgIdToOpen!! < 0) JobSector.PRIVATE else JobSector.GOVT
+            currentNavTab = NavTab.JOBS
+        }
 
         setupRecyclerView()
         setupControls()
         selectNavTab(currentNavTab)
+        updateSectorButtonsUi()
 
         JobSyncWorker.schedulePeriodic(this)
 
-        allOrgs = repository.getCachedOrgs(this)
+        allOrgs = repository.getCachedOrgs(this, currentSector)
         updateUi()
         maybeOpenPendingOrg()
 
@@ -114,13 +133,26 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_NAV_TAB, currentNavTab.name)
+        outState.putString(STATE_SECTOR, currentSector.name)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val orgId = intent.getIntExtra(JobDeadlineWidgetProvider.EXTRA_ORG_ID, -1)
-        if (orgId > 0) {
+        val launchSector = intent.getStringExtra(JobDeadlineWidgetProvider.EXTRA_SECTOR)?.let {
+            runCatching { JobSector.valueOf(it) }.getOrNull()
+        }
+        val orgId = intent.getIntExtra(JobDeadlineWidgetProvider.EXTRA_ORG_ID, 0)
+        if (launchSector != null && launchSector != currentSector) {
+            selectSector(launchSector)
+        }
+        if (orgId != 0) {
+            if (launchSector == null) {
+                val inferredSector = if (orgId < 0) JobSector.PRIVATE else JobSector.GOVT
+                if (inferredSector != currentSector) {
+                    selectSector(inferredSector)
+                }
+            }
             pendingOrgIdToOpen = orgId
             maybeOpenPendingOrg()
         }
@@ -159,6 +191,8 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnRefresh.setOnClickListener { refreshFromApi() }
         binding.btnThemeToggle.setOnClickListener { toggleLightDarkTheme() }
+        binding.btnSectorGovt.setOnClickListener { selectSector(JobSector.GOVT) }
+        binding.btnSectorPrivate.setOnClickListener { selectSector(JobSector.PRIVATE) }
 
         binding.navJobs.setOnClickListener { selectNavTab(NavTab.JOBS) }
         binding.navSettings.setOnClickListener { selectNavTab(NavTab.SETTINGS) }
@@ -263,13 +297,57 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun selectSector(sector: JobSector) {
+        if (currentSector == sector) return
+        currentSector = sector
+        updateSectorButtonsUi()
+        if (currentNavTab != NavTab.JOBS) {
+            selectNavTab(NavTab.JOBS)
+        }
+        binding.tvErrorBanner.visibility = View.GONE
+        allOrgs = repository.getCachedOrgs(this, currentSector)
+        updateUi()
+        if (allOrgs.isEmpty()) {
+            refreshFromApi()
+        }
+    }
+
+    private fun updateSectorButtonsUi() {
+        val isGovt = currentSector == JobSector.GOVT
+        styleSectorPill(binding.btnSectorGovt, isGovt)
+        styleSectorPill(binding.btnSectorPrivate, !isGovt)
+        binding.etSearch.hint = if (isGovt) {
+            getString(R.string.search_hint)
+        } else {
+            "Search private company, role, or location…"
+        }
+    }
+
+    private fun styleSectorPill(button: TextView, selected: Boolean) {
+        if (selected) {
+            button.setBackgroundResource(R.drawable.bg_cf_button_blue)
+            button.setTextColor(ContextCompat.getColor(this, R.color.white))
+            button.setTypeface(null, Typeface.BOLD)
+        } else {
+            button.background = null
+            button.setTextColor(ContextCompat.getColor(this, R.color.cf_text_secondary))
+            button.setTypeface(null, Typeface.NORMAL)
+        }
+    }
+
     private fun refreshFromApi() {
+        val targetSector = currentSector
         binding.progressTop.visibility = View.VISIBLE
         binding.tvErrorBanner.visibility = View.GONE
-        binding.tvSyncBadge.text = "syncing"
 
         lifecycleScope.launch {
-            val result = repository.syncAllOrgs(this@MainActivity)
+            val result = if (targetSector == JobSector.PRIVATE) {
+                repository.syncPrivateCompanies(this@MainActivity)
+            } else {
+                repository.syncAllOrgs(this@MainActivity)
+            }
+            if (targetSector != currentSector) return@launch
+
             binding.progressTop.visibility = View.GONE
             binding.swipeRefresh.isRefreshing = false
 
@@ -278,12 +356,11 @@ class MainActivity : AppCompatActivity() {
                 updateUi()
                 maybeOpenPendingOrg()
             }.onFailure { err ->
-                binding.tvSyncBadge.text = "cached"
                 binding.tvErrorBanner.visibility = View.VISIBLE
                 binding.tvErrorBanner.text = "Sync failed: ${err.message ?: "Network error"}"
                 if (allOrgs.isEmpty()) {
                     binding.tvEmptyState.visibility = View.VISIBLE
-                    binding.tvEmptyState.text = "Could not load jobs.\nPull down to retry or check API token."
+                    binding.tvEmptyState.text = "Could not load listings.\nPull down to retry."
                 }
             }
         }
@@ -296,18 +373,24 @@ class MainActivity : AppCompatActivity() {
             d != null && d in 0L..5L
         }
         val monthLabel = DeadlineUtils.formatCurrentMonthLabel()
-
-        binding.tvSummaryLine.text = if (allOrgs.isEmpty()) {
-            "Loading organizations from Teletalk…"
+        val lastSyncMs = repository.getLastSyncMs(this, currentSector)
+        val syncSuffix = if (lastSyncMs > 0L) {
+            " • Synced " + SimpleDateFormat("HH:mm", Locale.ENGLISH).format(Date(lastSyncMs))
         } else {
-            "Showing ${allOrgs.size} organizations • ${monthOrgs.size} due in $monthLabel • $urgentCount closing ≤5d"
+            ""
         }
 
-        val lastSyncMs = repository.getLastSyncMs(this)
-        binding.tvSyncBadge.text = if (lastSyncMs > 0L) {
-            SimpleDateFormat("HH:mm", Locale.ENGLISH).format(Date(lastSyncMs))
+        val unitLabel = if (currentSector == JobSector.PRIVATE) "private companies" else "govt orgs"
+        val loadingLabel = if (currentSector == JobSector.PRIVATE) {
+            "Loading private companies from Bdjobs…"
         } else {
-            "live"
+            "Loading organizations from Teletalk…"
+        }
+
+        binding.tvSummaryLine.text = if (allOrgs.isEmpty()) {
+            loadingLabel
+        } else {
+            "Showing ${allOrgs.size} $unitLabel • ${monthOrgs.size} due in $monthLabel • $urgentCount closing ≤5d$syncSuffix"
         }
 
         applyFilters()
@@ -348,9 +431,13 @@ class MainActivity : AppCompatActivity() {
         if (filtered.isEmpty()) {
             binding.tvEmptyState.visibility = View.VISIBLE
             binding.tvEmptyState.text = if (allOrgs.isEmpty()) {
-                "Fetching organizations from Teletalk…"
+                if (currentSector == JobSector.PRIVATE) {
+                    "Fetching private companies from Bdjobs…"
+                } else {
+                    "Fetching organizations from Teletalk…"
+                }
             } else {
-                "No organizations match the current filter."
+                "No listings match the current filter."
             }
         } else {
             binding.tvEmptyState.visibility = View.GONE
@@ -369,7 +456,7 @@ class MainActivity : AppCompatActivity() {
         val existing = supportFragmentManager.findFragmentByTag("OrgDetailBottomSheet")
         if (existing != null) return
 
-        val sheet = OrgDetailBottomSheet.newInstance(orgId)
+        val sheet = OrgDetailBottomSheet.newInstance(orgId, currentSector)
         sheet.onOrgUpdated = { updated ->
             allOrgs = allOrgs.map { if (it.id == updated.id) updated else it }
         }

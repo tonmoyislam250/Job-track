@@ -8,6 +8,8 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
+enum class JobSector { GOVT, PRIVATE }
+
 data class JobPost(
     val id: Int,
     val jobTitle: String,
@@ -20,7 +22,8 @@ data class JobPost(
     val applicationSite: String? = null,
     val minAge: Int? = null,
     val maxAge: Int? = null,
-    val detailsLoaded: Boolean = false
+    val detailsLoaded: Boolean = false,
+    val metaSubtitle: String? = null
 ) {
     fun displayVacancy(): String {
         if (vacancyNotSpecific) return "Not specific"
@@ -40,7 +43,8 @@ data class GovtOrg(
     val posts: List<JobPost> = emptyList(),
     val deadlineDateIso: String? = null,
     val advertisementFile: String? = null,
-    val applicationSite: String? = null
+    val applicationSite: String? = null,
+    val sector: JobSector = JobSector.GOVT
 ) {
     val firstJobId: Int?
         get() = posts.firstOrNull()?.id

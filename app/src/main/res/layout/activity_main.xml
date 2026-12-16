@@ -24,24 +24,49 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="8dp"
             android:fontFamily="sans-serif-medium"
             android:text="Job tracking"
             android:textColor="@color/cf_text_primary"
-            android:textSize="16sp"
+            android:textSize="15.5sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tvSyncBadge"
+        <!-- Govt / Private Sector Toggle beside title -->
+        <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_cf_pill_neutral"
-            android:paddingHorizontal="7dp"
-            android:paddingVertical="2dp"
-            android:text="live"
-            android:textColor="@color/cf_text_secondary"
-            android:textSize="11sp" />
+            android:layout_height="28dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/bg_cf_button_outline"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="2dp">
+
+            <TextView
+                android:id="@+id/btnSectorGovt"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_cf_button_blue"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="9dp"
+                android:text="Govt"
+                android:textColor="@color/white"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnSectorPrivate"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="9dp"
+                android:text="Private"
+                android:textColor="@color/cf_text_secondary"
+                android:textSize="11.5sp" />
+        </LinearLayout>
 
         <View
             android:layout_width="0dp"
