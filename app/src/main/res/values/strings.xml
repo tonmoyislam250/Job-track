@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">CF Govt Jobs</string>
+    <string name="app_name">Job tracking</string>
     <string name="widget_name">Current Month Deadlines</string>
     <string name="widget_description">Cloudflare-themed widget listing all government job organizations and deadlines in the current month.</string>
     <string name="search_hint">Search org, short name, or post…</string>

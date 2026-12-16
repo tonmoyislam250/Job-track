@@ -18,6 +18,12 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+sealed class UpdateCheckResult {
+    data class Available(val release: ReleaseInfo) : UpdateCheckResult()
+    data class UpToDate(val currentVersion: String) : UpdateCheckResult()
+    data class Error(val message: String) : UpdateCheckResult()
+}
+
 data class ReleaseInfo(
     val tagName: String,
     val title: String,
@@ -88,7 +94,14 @@ object AppUpdateManager {
         }
     }
 
-    suspend fun checkForUpdate(context: Context): ReleaseInfo? = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(context: Context): ReleaseInfo? {
+        return when (val result = checkForUpdateDetailed(context)) {
+            is UpdateCheckResult.Available -> result.release
+            else -> null
+        }
+    }
+
+    suspend fun checkForUpdateDetailed(context: Context): UpdateCheckResult = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
                 .url(LATEST_RELEASE_URL)
@@ -97,18 +110,23 @@ object AppUpdateManager {
                 .build()
 
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext null
+                if (response.code == 404) {
+                    return@withContext UpdateCheckResult.UpToDate(getCurrentVersionName(context))
+                }
+                if (!response.isSuccessful) {
+                    return@withContext UpdateCheckResult.Error("GitHub returned HTTP ${response.code}")
+                }
                 val body = response.body?.string().orEmpty()
-                val release = parseLatestRelease(body) ?: return@withContext null
+                val release = parseLatestRelease(body)
                 val currentVersion = getCurrentVersionName(context)
-                if (isNewerVersion(release.tagName, currentVersion)) {
-                    release
+                if (release != null && isNewerVersion(release.tagName, currentVersion)) {
+                    UpdateCheckResult.Available(release)
                 } else {
-                    null
+                    UpdateCheckResult.UpToDate(currentVersion)
                 }
             }
-        } catch (_: Exception) {
-            null
+        } catch (e: Exception) {
+            UpdateCheckResult.Error(e.message ?: "Network error")
         }
     }
 

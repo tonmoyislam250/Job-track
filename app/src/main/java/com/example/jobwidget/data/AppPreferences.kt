@@ -1,6 +1,7 @@
 package com.example.jobwidget.data
 
 import android.content.Context
+import androidx.appcompat.app.AppCompatDelegate
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -9,7 +10,12 @@ object AppPreferences {
     private const val PREFS_NAME = "govt_job_prefs"
     private const val KEY_BEARER_TOKEN = "bearer_token"
     private const val KEY_LAST_SYNC_MS = "last_sync_ms"
+    private const val KEY_THEME_MODE = "theme_mode"
     private const val CACHE_FILE_NAME = "cached_orgs_v1.json"
+
+    const val THEME_SYSTEM = "system"
+    const val THEME_LIGHT = "light"
+    const val THEME_DARK = "dark"
 
     const val DEFAULT_BEARER_TOKEN =
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6ODczNjg1LCJuYW1lIjoiVG9ubW95IiwiZW1haWwiOiJ0b25tb3lrOTgzQGdtYWlsLmNvbSIsInBob25lX251bWJlciI6Ijg4MDEzMDQ3MTM1MDUiLCJ1c2VyX25hbWUiOm51bGwsImlzX2FjdGl2ZSI6dHJ1ZSwiaXNfc3RhZmYiOmZhbHNlLCJpc19wcmVtaXVtIjp0cnVlLCJwcm9maWxlX3ZlcmlmaWVkIjpmYWxzZSwidXNlcl90eXBlIjoxLCJqb2Jfc2Vla2VyX2lkIjoiOEVFSFQwRklYRiIsImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJwaG9uZV92ZXJpZmllZCI6dHJ1ZSwicGFja2FnZV9leHBpcmVkX2F0IjoiMjAyNy0wMy0yOVQxNzo1OTo1OS45OTlaIiwiaXNfZ292dF9yZWNydWl0ZXIiOmZhbHNlLCJpc19wcml2YXRlX3JlY3J1aXRlciI6ZmFsc2UsImlzX2dvb2dsZSI6dHJ1ZSwiaXNfZmFjZWJvb2siOmZhbHNlLCJpc19saW5rZWRfaW4iOmZhbHNlLCJpc19yZWNydWl0ZXJfc3RhZmYiOmZhbHNlLCJpc19zdXBlcl9hZG1pbiI6ZmFsc2UsImlzX2FkbWluIjpmYWxzZSwiaXNfbWFuYWdlciI6ZmFsc2UsImlhdCI6MTc5NTU4ODI5OSwiZXhwIjoxNzk2MTkzMDk5fQ.MG4KjU-AzXpckrIWpFU5HnyX84PdxYMtBxMZ1yHWDUI"
@@ -34,6 +40,32 @@ object AppPreferences {
     fun getLastSyncMs(context: Context): Long {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getLong(KEY_LAST_SYNC_MS, 0L)
+    }
+
+    fun getThemeMode(context: Context): String {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_THEME_MODE, THEME_SYSTEM) ?: THEME_SYSTEM
+    }
+
+    fun setThemeMode(context: Context, mode: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_THEME_MODE, mode)
+            .apply()
+        applyTheme(mode)
+    }
+
+    fun applySavedTheme(context: Context) {
+        applyTheme(getThemeMode(context))
+    }
+
+    private fun applyTheme(mode: String) {
+        val delegateMode = when (mode) {
+            THEME_LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+            THEME_DARK -> AppCompatDelegate.MODE_NIGHT_YES
+            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        }
+        AppCompatDelegate.setDefaultNightMode(delegateMode)
     }
 
     fun saveCachedOrgs(context: Context, orgs: List<GovtOrg>, syncTimeMs: Long = System.currentTimeMillis()) {

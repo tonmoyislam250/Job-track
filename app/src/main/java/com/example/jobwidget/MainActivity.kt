@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -34,6 +35,7 @@ import com.example.jobwidget.ui.OrgGridAdapter
 import com.example.jobwidget.ui.PdfViewerActivity
 import com.example.jobwidget.updater.AppUpdateManager
 import com.example.jobwidget.updater.ReleaseInfo
+import com.example.jobwidget.updater.UpdateCheckResult
 import com.example.jobwidget.widget.JobDeadlineWidgetProvider
 import com.example.jobwidget.worker.JobSyncWorker
 import kotlinx.coroutines.launch
@@ -44,6 +46,7 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     private enum class FilterMode { ALL, THIS_MONTH, URGENT }
+    private enum class NavTab { JOBS, SETTINGS }
 
     private lateinit var binding: ActivityMainBinding
     private val repository = JobRepository()
@@ -51,9 +54,14 @@ class MainActivity : AppCompatActivity() {
 
     private var allOrgs: List<GovtOrg> = emptyList()
     private var filterMode: FilterMode = FilterMode.ALL
+    private var currentNavTab: NavTab = NavTab.JOBS
     private var searchQuery: String = ""
     private var pendingOrgIdToOpen: Int? = null
     private var pendingUpdateRelease: ReleaseInfo? = null
+
+    companion object {
+        private const val STATE_NAV_TAB = "state_nav_tab"
+    }
 
     private val installPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -78,11 +86,18 @@ class MainActivity : AppCompatActivity() {
 
         AppUpdateManager.cleanupOldApks(this)
 
+        currentNavTab = if (savedInstanceState?.getString(STATE_NAV_TAB) == NavTab.SETTINGS.name) {
+            NavTab.SETTINGS
+        } else {
+            NavTab.JOBS
+        }
+
         pendingOrgIdToOpen = intent?.getIntExtra(JobDeadlineWidgetProvider.EXTRA_ORG_ID, -1)
             ?.takeIf { it > 0 }
 
         setupRecyclerView()
         setupControls()
+        selectNavTab(currentNavTab)
 
         JobSyncWorker.schedulePeriodic(this)
 
@@ -91,7 +106,14 @@ class MainActivity : AppCompatActivity() {
         maybeOpenPendingOrg()
 
         refreshFromApi()
-        checkForAppUpdate()
+        if (savedInstanceState == null) {
+            checkForAppUpdate(manual = false)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_NAV_TAB, currentNavTab.name)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -136,8 +158,23 @@ class MainActivity : AppCompatActivity() {
         binding.swipeRefresh.setOnRefreshListener { refreshFromApi() }
 
         binding.btnRefresh.setOnClickListener { refreshFromApi() }
+        binding.btnThemeToggle.setOnClickListener { toggleLightDarkTheme() }
+
+        binding.navJobs.setOnClickListener { selectNavTab(NavTab.JOBS) }
+        binding.navSettings.setOnClickListener { selectNavTab(NavTab.SETTINGS) }
+
+        binding.btnThemeSystem.setOnClickListener { setThemePreference(AppPreferences.THEME_SYSTEM) }
+        binding.btnThemeLight.setOnClickListener { setThemePreference(AppPreferences.THEME_LIGHT) }
+        binding.btnThemeDark.setOnClickListener { setThemePreference(AppPreferences.THEME_DARK) }
+        binding.btnCheckUpdates.setOnClickListener { checkForAppUpdate(manual = true) }
+        binding.btnAddWidgetSettings.setOnClickListener { requestPinWidget() }
         binding.btnTokenSettings.setOnClickListener { showTokenDialog() }
-        binding.btnAddWidgetPrimary.setOnClickListener { requestPinWidget() }
+
+        val versionName = AppUpdateManager.getCurrentVersionName(this)
+        val versionCode = AppUpdateManager.getCurrentVersionCode(this)
+        binding.tvAppVersionInfo.text = "Installed: v$versionName (build $versionCode)"
+
+        updateThemeControlsUi()
 
         binding.tabAll.setOnClickListener { selectFilter(FilterMode.ALL) }
         binding.tabThisMonth.setOnClickListener { selectFilter(FilterMode.THIS_MONTH) }
@@ -152,6 +189,54 @@ class MainActivity : AppCompatActivity() {
                 applyFilters()
             }
         })
+    }
+
+    private fun selectNavTab(tab: NavTab) {
+        currentNavTab = tab
+        val isJobs = tab == NavTab.JOBS
+        binding.layoutJobsPage.visibility = if (isJobs) View.VISIBLE else View.GONE
+        binding.layoutSettingsPage.visibility = if (isJobs) View.GONE else View.VISIBLE
+        binding.btnRefresh.visibility = if (isJobs) View.VISIBLE else View.GONE
+
+        val activeColor = ContextCompat.getColor(this, R.color.cf_blue)
+        val inactiveColor = ContextCompat.getColor(this, R.color.cf_text_muted)
+
+        binding.ivNavJobs.setColorFilter(if (isJobs) activeColor else inactiveColor)
+        binding.tvNavJobs.setTextColor(if (isJobs) activeColor else inactiveColor)
+        binding.tvNavJobs.setTypeface(null, if (isJobs) Typeface.BOLD else Typeface.NORMAL)
+
+        binding.ivNavSettings.setColorFilter(if (!isJobs) activeColor else inactiveColor)
+        binding.tvNavSettings.setTextColor(if (!isJobs) activeColor else inactiveColor)
+        binding.tvNavSettings.setTypeface(null, if (!isJobs) Typeface.BOLD else Typeface.NORMAL)
+    }
+
+    private fun isNightModeActive(): Boolean {
+        val nightMask = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return nightMask == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    private fun toggleLightDarkTheme() {
+        val nextMode = if (isNightModeActive()) {
+            AppPreferences.THEME_LIGHT
+        } else {
+            AppPreferences.THEME_DARK
+        }
+        setThemePreference(nextMode)
+    }
+
+    private fun setThemePreference(mode: String) {
+        AppPreferences.setThemeMode(this, mode)
+        updateThemeControlsUi()
+    }
+
+    private fun updateThemeControlsUi() {
+        binding.btnThemeToggle.setImageResource(
+            if (isNightModeActive()) R.drawable.ic_theme_light else R.drawable.ic_theme_dark
+        )
+        val savedMode = AppPreferences.getThemeMode(this)
+        styleTab(binding.btnThemeSystem, savedMode == AppPreferences.THEME_SYSTEM)
+        styleTab(binding.btnThemeLight, savedMode == AppPreferences.THEME_LIGHT)
+        styleTab(binding.btnThemeDark, savedMode == AppPreferences.THEME_DARK)
     }
 
     private fun selectFilter(mode: FilterMode) {
@@ -326,11 +411,39 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun checkForAppUpdate() {
+    private fun checkForAppUpdate(manual: Boolean) {
+        if (manual) {
+            binding.btnCheckUpdates.isEnabled = false
+            binding.tvUpdateCheckStatus.text = "Checking GitHub Releases…"
+        }
         lifecycleScope.launch {
-            val release = AppUpdateManager.checkForUpdate(this@MainActivity) ?: return@launch
+            val result = AppUpdateManager.checkForUpdateDetailed(this@MainActivity)
             if (isFinishing || isDestroyed) return@launch
-            showUpdateDialog(release)
+
+            if (manual) {
+                binding.btnCheckUpdates.isEnabled = true
+            }
+
+            when (result) {
+                is UpdateCheckResult.Available -> {
+                    binding.tvUpdateCheckStatus.text = "Update available: ${result.release.tagName}"
+                    showUpdateDialog(result.release)
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    val msg = "You're on the latest version (v${result.currentVersion})"
+                    binding.tvUpdateCheckStatus.text = msg
+                    if (manual) {
+                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    if (manual) {
+                        val msg = "Update check failed: ${result.message}"
+                        binding.tvUpdateCheckStatus.text = msg
+                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
         }
     }
 
