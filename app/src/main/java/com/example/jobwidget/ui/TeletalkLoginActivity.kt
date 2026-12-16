@@ -91,6 +91,7 @@ class TeletalkLoginActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityTeletalkLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        EdgeToEdgeUtils.setup(this, binding.topLoginBar, binding.root)
 
         binding.btnBack.setOnClickListener { finish() }
         binding.btnScanToken.setOnClickListener {

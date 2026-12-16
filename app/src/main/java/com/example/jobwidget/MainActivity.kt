@@ -32,6 +32,7 @@ import com.example.jobwidget.data.JobRepository
 import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.data.JwtUtils
 import com.example.jobwidget.databinding.ActivityMainBinding
+import com.example.jobwidget.ui.EdgeToEdgeUtils
 import com.example.jobwidget.ui.OrgDetailBottomSheet
 import com.example.jobwidget.ui.OrgGridAdapter
 import com.example.jobwidget.ui.PdfViewerActivity
@@ -97,6 +98,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        EdgeToEdgeUtils.setup(this, binding.topHeaderBar, binding.bottomNavBar)
 
         AppUpdateManager.cleanupOldApks(this)
 

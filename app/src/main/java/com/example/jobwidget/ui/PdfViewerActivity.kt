@@ -69,6 +69,7 @@ class PdfViewerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityPdfViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        EdgeToEdgeUtils.setup(this, binding.topPdfBar, binding.rvPdfPages, binding.fabSharePdf)
 
         val pdfUrl = intent.getStringExtra(EXTRA_PDF_URL).orEmpty()
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Circular PDF" }

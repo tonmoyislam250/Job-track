@@ -10,6 +10,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.jobwidget.data.AppPreferences
@@ -95,6 +97,13 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
 
         binding.rvPosts.layoutManager = LinearLayoutManager(requireContext())
         binding.rvPosts.adapter = postAdapter
+
+        val baseBottom = binding.rvPosts.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rvPosts) { v, insets ->
+            val bottomInset = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, baseBottom + bottomInset)
+            insets
+        }
 
         renderOrg(org)
 
