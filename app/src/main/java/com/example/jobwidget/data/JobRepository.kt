@@ -75,18 +75,41 @@ class JobRepository(
     }
 
     companion object {
+        fun sortByDaysLeftAscending(
+            orgs: List<GovtOrg>,
+            now: LocalDate = LocalDate.now(DeadlineUtils.DHAKA_ZONE)
+        ): List<GovtOrg> {
+            return orgs.sortedWith(
+                compareBy<GovtOrg>(
+                    { org ->
+                        val days = DeadlineUtils.daysRemaining(org.deadlineDateIso, now)
+                        when {
+                            days == null -> 2
+                            days < 0L -> 1
+                            else -> 0
+                        }
+                    },
+                    { org ->
+                        val days = DeadlineUtils.daysRemaining(org.deadlineDateIso, now)
+                        when {
+                            days == null -> Long.MAX_VALUE
+                            days < 0L -> -days
+                            else -> days
+                        }
+                    },
+                    { it.displayShortName }
+                )
+            )
+        }
+
         fun getCurrentMonthOrgs(
             orgs: List<GovtOrg>,
             now: LocalDate = LocalDate.now(DeadlineUtils.DHAKA_ZONE)
         ): List<GovtOrg> {
-            return orgs
-                .filter { DeadlineUtils.isInCurrentMonth(it.deadlineDateIso, now) }
-                .sortedWith(
-                    compareBy<GovtOrg>(
-                        { DeadlineUtils.parseDeadlineLocalDate(it.deadlineDateIso) },
-                        { it.displayShortName }
-                    )
-                )
+            return sortByDaysLeftAscending(
+                orgs.filter { DeadlineUtils.isInCurrentMonth(it.deadlineDateIso, now) },
+                now
+            )
         }
     }
 }

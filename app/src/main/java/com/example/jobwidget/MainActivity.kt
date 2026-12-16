@@ -255,16 +255,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .let { list ->
-                if (filterMode == FilterMode.THIS_MONTH || filterMode == FilterMode.URGENT) {
-                    list.sortedWith(
-                        compareBy<GovtOrg>(
-                            { DeadlineUtils.parseDeadlineLocalDate(it.deadlineDateIso) },
-                            { it.displayShortName }
-                        )
-                    )
-                } else {
-                    list
-                }
+                JobRepository.sortByDaysLeftAscending(list)
             }
 
         adapter.submitList(filtered)

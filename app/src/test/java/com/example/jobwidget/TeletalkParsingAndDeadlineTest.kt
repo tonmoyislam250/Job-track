@@ -133,6 +133,28 @@ class TeletalkParsingAndDeadlineTest {
             listOf(2, 1),
             JobRepository.getCurrentMonthOrgs(listOf(decLate, decSoon, janOrg), referenceDate).map { it.id }
         )
+
+        val closedOrg = GovtOrg(
+            id = 4,
+            name = "Closed Org",
+            shortName = "CLO",
+            posts = listOf(JobPost(40, "Post D", organizationId = 4)),
+            deadlineDateIso = "2026-12-10T11:00:00.000Z"
+        )
+        val noDateOrg = GovtOrg(
+            id = 5,
+            name = "No Date Org",
+            shortName = "NDO",
+            posts = listOf(JobPost(50, "Post E", organizationId = 5)),
+            deadlineDateIso = null
+        )
+        assertEquals(
+            listOf(2, 1, 3, 4, 5),
+            JobRepository.sortByDaysLeftAscending(
+                listOf(noDateOrg, decLate, closedOrg, janOrg, decSoon),
+                referenceDate
+            ).map { it.id }
+        )
     }
 
     @Test
