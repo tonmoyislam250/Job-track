@@ -44,7 +44,9 @@ object EdgeToEdgeUtils {
         val fabBaseBottomMargin =
             (floatingMarginView?.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
 
-        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, insets ->
+        val contentView = activity.findViewById<View>(android.R.id.content) ?: window.decorView
+
+        ViewCompat.setOnApplyWindowInsetsListener(contentView) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
@@ -76,6 +78,6 @@ object EdgeToEdgeUtils {
 
             insets
         }
-        ViewCompat.requestApplyInsets(window.decorView)
+        ViewCompat.requestApplyInsets(contentView)
     }
 }
