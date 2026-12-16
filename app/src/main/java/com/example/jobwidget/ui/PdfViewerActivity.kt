@@ -16,7 +16,9 @@ import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -41,6 +43,8 @@ class PdfViewerActivity : AppCompatActivity() {
     private var pdfRenderer: PdfRenderer? = null
     private val renderMutex = Mutex()
     private var pageAdapter: PdfPagesAdapter? = null
+    private var currentPdfFile: File? = null
+    private var currentTitle: String = "Job Circular"
 
     companion object {
         private const val EXTRA_PDF_URL = "extra_pdf_url"
@@ -70,8 +74,10 @@ class PdfViewerActivity : AppCompatActivity() {
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Circular PDF" }
         val orgShort = intent.getStringExtra(EXTRA_ORG_SHORT).orEmpty().ifBlank { "GOVT" }
 
-        binding.tvPdfTitle.text = "$orgShort • $title"
+        currentTitle = "$orgShort • $title"
+        binding.tvPdfTitle.text = currentTitle
         binding.btnBack.setOnClickListener { finish() }
+        binding.fabSharePdf.setOnClickListener { shareCurrentPdf() }
 
         if (pdfUrl.isBlank()) {
             showError("Invalid circular URL.")
@@ -207,17 +213,39 @@ class PdfViewerActivity : AppCompatActivity() {
             val renderer = PdfRenderer(pfd)
             fileDescriptor = pfd
             pdfRenderer = renderer
+            currentPdfFile = file
 
             val count = renderer.pageCount
             binding.progressPdf.visibility = View.GONE
             binding.tvDownloadStatus.text = statusLabel
             binding.tvPageIndicator.text = if (count > 0) "1 / $count" else "0 / 0"
+            binding.fabSharePdf.visibility = View.VISIBLE
 
             val adapter = PdfPagesAdapter(renderer)
             pageAdapter = adapter
             binding.rvPdfPages.adapter = adapter
         } catch (e: Exception) {
             showError("Could not render PDF: ${e.message ?: "Invalid file"}")
+        }
+    }
+
+    private fun shareCurrentPdf() {
+        val file = currentPdfFile
+        if (file == null || !file.exists()) {
+            Toast.makeText(this, "PDF is still loading", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, currentTitle)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(shareIntent, "Share Circular PDF"))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Unable to share PDF", Toast.LENGTH_SHORT).show()
         }
     }
 

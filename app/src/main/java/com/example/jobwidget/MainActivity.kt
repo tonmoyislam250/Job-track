@@ -1,7 +1,10 @@
 package com.example.jobwidget
 
 import android.appwidget.AppWidgetManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
@@ -116,6 +119,11 @@ class MainActivity : AppCompatActivity() {
                         )
                     )
                 }
+            },
+            onOrgLongClick = { org ->
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText("Org name", org.name))
+                Toast.makeText(this, "Copied Org name", Toast.LENGTH_SHORT).show()
             }
         )
         binding.rvOrgs.layoutManager = LinearLayoutManager(this)

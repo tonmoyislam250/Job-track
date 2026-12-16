@@ -1,5 +1,8 @@
 package com.example.jobwidget.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -69,15 +72,20 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
         }
         currentOrg = org
 
-        postAdapter = PostVacancyAdapter { post ->
-            val postPdf = DeadlineUtils.formatMediaUrl(post.advertisementFile) ?: currentOrg?.circularPdfUrl
-            if (postPdf != null) {
-                openPdfInApp(postPdf, post.jobTitle, currentOrg?.displayShortName ?: "GOVT")
-            } else {
-                val site = post.applicationSite ?: currentOrg?.applicationSite
-                if (site != null) openUrl(site)
+        postAdapter = PostVacancyAdapter(
+            onPostClick = { post ->
+                val postPdf = DeadlineUtils.formatMediaUrl(post.advertisementFile) ?: currentOrg?.circularPdfUrl
+                if (postPdf != null) {
+                    openPdfInApp(postPdf, post.jobTitle, currentOrg?.displayShortName ?: "GOVT")
+                } else {
+                    val site = post.applicationSite ?: currentOrg?.applicationSite
+                    if (site != null) openUrl(site)
+                }
+            },
+            onPostLongClick = { post ->
+                copyToClipboard("Post name", post.jobTitle)
             }
-        }
+        )
 
         binding.rvPosts.layoutManager = LinearLayoutManager(requireContext())
         binding.rvPosts.adapter = postAdapter
@@ -102,13 +110,22 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
     private fun renderOrg(org: GovtOrg) {
         binding.tvDetailShortName.text = org.displayShortName
         binding.tvDetailOrgName.text = org.name
+        binding.tvDetailOrgName.setOnLongClickListener {
+            copyToClipboard("Org name", org.name)
+            true
+        }
 
         val bn = org.nameBn?.trim().orEmpty()
         if (bn.isNotEmpty()) {
             binding.tvDetailOrgNameBn.visibility = View.VISIBLE
             binding.tvDetailOrgNameBn.text = bn
+            binding.tvDetailOrgNameBn.setOnLongClickListener {
+                copyToClipboard("Org name (BN)", bn)
+                true
+            }
         } else {
             binding.tvDetailOrgNameBn.visibility = View.GONE
+            binding.tvDetailOrgNameBn.setOnLongClickListener(null)
         }
 
         val fullDate = DeadlineUtils.formatFullDate(org.deadlineDateIso)
@@ -137,6 +154,21 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                 openUrl(portalUrl)
             }
         }
+        binding.btnApplyOnline.setOnLongClickListener {
+            if (portalUrl != null) {
+                copyToClipboard("Portal URL", portalUrl)
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private fun copyToClipboard(label: String, text: String) {
+        val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+        Toast.makeText(requireContext(), "Copied $label", Toast.LENGTH_SHORT).show()
     }
 
     private fun normalizeExternalUrl(url: String?): String? {

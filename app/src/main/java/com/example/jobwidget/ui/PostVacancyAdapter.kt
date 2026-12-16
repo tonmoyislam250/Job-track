@@ -10,7 +10,8 @@ import com.example.jobwidget.data.JobPost
 import com.example.jobwidget.databinding.ItemPostVacancyBinding
 
 class PostVacancyAdapter(
-    private val onPostClick: (JobPost) -> Unit
+    private val onPostClick: (JobPost) -> Unit,
+    private val onPostLongClick: (JobPost) -> Unit = {}
 ) : ListAdapter<JobPost, PostVacancyAdapter.PostViewHolder>(DiffCallback) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PostViewHolder {
@@ -55,6 +56,10 @@ class PostVacancyAdapter(
             }
 
             binding.root.setOnClickListener { onPostClick(post) }
+            binding.root.setOnLongClickListener {
+                onPostLongClick(post)
+                true
+            }
         }
     }
 

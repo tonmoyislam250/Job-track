@@ -14,7 +14,8 @@ import com.example.jobwidget.databinding.ItemOrgBoxBinding
 
 class OrgGridAdapter(
     private val onOrgClick: (GovtOrg) -> Unit,
-    private val onPdfClick: (GovtOrg) -> Unit
+    private val onPdfClick: (GovtOrg) -> Unit,
+    private val onOrgLongClick: (GovtOrg) -> Unit = {}
 ) : ListAdapter<GovtOrg, OrgGridAdapter.OrgViewHolder>(DiffCallback) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): OrgViewHolder {
@@ -76,6 +77,10 @@ class OrgGridAdapter(
             binding.tvPdfBadge.setOnClickListener { onPdfClick(org) }
 
             binding.root.setOnClickListener { onOrgClick(org) }
+            binding.root.setOnLongClickListener {
+                onOrgLongClick(org)
+                true
+            }
         }
     }
 
