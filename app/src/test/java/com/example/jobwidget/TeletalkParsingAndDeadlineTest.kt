@@ -463,5 +463,9 @@ class TeletalkParsingAndDeadlineTest {
         assertEquals("2026-12-31", bscsOrgs[0].deadlineDateIso)
         assertEquals("https://erecruitment.bb.org.bd/onlineapp/circular_cash.pdf", bscsOrgs[0].circularPdfUrl)
         assertTrue(bscsOrgs[0].id in 100_000_000..199_999_999)
+
+        assertEquals("2026-12-28", BscsPortalActivity.extractDateIso("Last Date: 28 Dec 2026"))
+        assertEquals("2026-12-31", BscsPortalActivity.extractDateIso("Deadline Dec 31, 2026"))
+        assertEquals("2027-01-14", BscsPortalActivity.extractDateIso("14/01/2027"))
     }
 }

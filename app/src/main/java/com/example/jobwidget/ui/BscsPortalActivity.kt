@@ -36,44 +36,120 @@ class BscsPortalActivity : AppCompatActivity() {
               try {
                 var results = [];
                 var seen = {};
-                var rows = document.querySelectorAll('table tr');
-                for (var r = 0; r < rows.length; r++) {
-                  var row = rows[r];
-                  var rowText = (row.innerText || '').replace(/\s+/g, ' ').trim();
-                  if (!rowText || rowText.length < 6) continue;
-                  var links = row.querySelectorAll('a[href]');
-                  var pdfUrl = '';
-                  var detailUrl = '';
-                  var title = '';
-                  for (var l = 0; l < links.length; l++) {
-                    var href = links[l].href || '';
-                    var text = (links[l].innerText || '').replace(/\s+/g, ' ').trim();
-                    if (!href || href.indexOf('javascript:') === 0) continue;
-                    if (href.toLowerCase().indexOf('.pdf') !== -1) {
-                      pdfUrl = href;
-                    } else if (!detailUrl) {
-                      detailUrl = href;
+                function absUrl(doc, raw) {
+                  if (!raw) return '';
+                  raw = String(raw).trim();
+                  if (!raw || raw === '#' || raw.toLowerCase().indexOf('javascript:') === 0) return '';
+                  try { return new URL(raw, doc.baseURI || window.location.href).href; } catch (e) { return raw; }
+                }
+                function urlFromAttr(doc, str) {
+                  if (!str) return '';
+                  var m = String(str).match(/['"]([^'"]*(?:\.pdf|\.php|\?[^'"]+|circular|adv|notice|job|apply)[^'"]*)['"]/i);
+                  return m ? absUrl(doc, m[1]) : '';
+                }
+                function isUiNoise(t) {
+                  return /^(apply|apply online|view|pdf|download|details|click here|register|login|open|sl\.?|no\.?|action|circular)$/i.test(t)
+                    || /^\d+$/.test(t)
+                    || /^\d{1,2}[-/\s][A-Za-z0-9]{2,9}[-/\s,]+\d{2,4}$/.test(t);
+                }
+                function collectFromDoc(doc) {
+                  if (!doc || !doc.body) return;
+                  var allTr = doc.querySelectorAll('tr');
+                  for (var r = 0; r < allTr.length; r++) {
+                    var row = allTr[r];
+                    if (row.querySelector('table')) continue;
+                    var thCount = row.querySelectorAll('th').length;
+                    var tdList = row.querySelectorAll('td');
+                    if (thCount > 0 && tdList.length === 0) continue;
+                    var rowText = (row.innerText || '').replace(/\s+/g, ' ').trim();
+                    if (!rowText || rowText.length < 8) continue;
+                    if (/what code is in the image|support id|human visitor/i.test(rowText)) continue;
+
+                    var pdfUrl = '';
+                    var detailUrl = '';
+                    var title = '';
+                    var hasAction = false;
+
+                    var clickables = row.querySelectorAll('a, button, input[type="button"], input[type="submit"]');
+                    for (var k = 0; k < clickables.length; k++) {
+                      var el = clickables[k];
+                      hasAction = true;
+                      var rawHref = el.getAttribute('href') || '';
+                      var hUrl = absUrl(doc, rawHref);
+                      var onClickUrl = urlFromAttr(doc, el.getAttribute('onclick') || rawHref);
+                      var candidate = hUrl || onClickUrl;
+                      if (candidate) {
+                        if (candidate.toLowerCase().indexOf('.pdf') !== -1 || /circular|adv/i.test(candidate)) {
+                          if (!pdfUrl) pdfUrl = candidate;
+                        } else if (!detailUrl) {
+                          detailUrl = candidate;
+                        }
+                      }
+                      var elText = (el.innerText || el.value || '').replace(/\s+/g, ' ').trim();
+                      if (elText.length >= 6 && !isUiNoise(elText) && elText.length > title.length) {
+                        title = elText;
+                      }
                     }
-                    if (!title && text.length >= 4 && !/^(apply|view|pdf|download|details)$/i.test(text)) {
-                      title = text;
+
+                    var forms = row.querySelectorAll('form[action]');
+                    for (var f = 0; f < forms.length; f++) {
+                      hasAction = true;
+                      var fUrl = absUrl(doc, forms[f].getAttribute('action'));
+                      if (fUrl && !detailUrl) detailUrl = fUrl;
                     }
-                  }
-                  if (!title) {
-                    var cells = row.querySelectorAll('td');
-                    for (var c = 0; c < cells.length; c++) {
-                      var ct = (cells[c].innerText || '').replace(/\s+/g, ' ').trim();
-                      if (ct.length > title.length && !/^\d+$/.test(ct)) {
-                        title = ct;
+
+                    var bestCell = '';
+                    for (var c = 0; c < tdList.length; c++) {
+                      var ct = (tdList[c].innerText || '').replace(/\s+/g, ' ').trim();
+                      if (!ct || isUiNoise(ct) || ct.length < 4) continue;
+                      if (ct.length > bestCell.length) bestCell = ct;
+                    }
+                    if (bestCell.length >= title.length) title = bestCell;
+
+                    var hasDate = /\d{1,2}[-/\s][A-Za-z0-9]{2,9}[-/\s,]+\d{4}/.test(rowText);
+                    if (title && (pdfUrl || detailUrl || hasAction || hasDate)) {
+                      var key = pdfUrl || detailUrl || title;
+                      if (!seen[key]) {
+                        seen[key] = true;
+                        results.push({ title: title, rowText: rowText, pdfUrl: pdfUrl, detailUrl: detailUrl });
                       }
                     }
                   }
-                  if (title && (pdfUrl || detailUrl)) {
-                    var key = pdfUrl || detailUrl || title;
-                    if (!seen[key]) {
-                      seen[key] = true;
-                      results.push({ title: title, rowText: rowText, pdfUrl: pdfUrl, detailUrl: detailUrl });
+
+                  if (results.length === 0) {
+                    var blocks = doc.querySelectorAll('li, .card, .panel, .list-group-item, .job-item, .row, p, div');
+                    for (var b = 0; b < blocks.length; b++) {
+                      var blk = blocks[b];
+                      if (blk.children && blk.children.length > 8) continue;
+                      var bText = (blk.innerText || '').replace(/\s+/g, ' ').trim();
+                      if (!bText || bText.length < 15 || bText.length > 450) continue;
+                      if (/captcha|what code is in the image|support id|home\s+apply/i.test(bText)) continue;
+                      var bLinks = blk.querySelectorAll('a[href], a[onclick], button[onclick]');
+                      var bPdf = '', bDet = '';
+                      for (var bl = 0; bl < bLinks.length; bl++) {
+                        var u = absUrl(doc, bLinks[bl].getAttribute('href')) || urlFromAttr(doc, bLinks[bl].getAttribute('onclick') || bLinks[bl].getAttribute('href'));
+                        if (!u) continue;
+                        if (u.toLowerCase().indexOf('.pdf') !== -1) bPdf = u;
+                        else if (!bDet) bDet = u;
+                      }
+                      var looksLikeJob = bPdf || /apply|officer|bank|bscs|circular|post|last date|deadline/i.test(bText);
+                      if (looksLikeJob && (bPdf || bDet || bLinks.length > 0)) {
+                        var lines = (blk.innerText || '').split(/\n+/).map(function(x){ return x.trim(); }).filter(function(x){ return x.length >= 6 && !isUiNoise(x); });
+                        var bTitle = lines[0] || bText.slice(0, 120);
+                        var bKey = bPdf || bDet || bTitle;
+                        if (!seen[bKey]) {
+                          seen[bKey] = true;
+                          results.push({ title: bTitle, rowText: bText, pdfUrl: bPdf, detailUrl: bDet });
+                        }
+                      }
                     }
                   }
+                }
+
+                collectFromDoc(document);
+                var frames = document.querySelectorAll('iframe, frame');
+                for (var i = 0; i < frames.length; i++) {
+                  try { collectFromDoc(frames[i].contentDocument || frames[i].contentWindow.document); } catch (e) {}
                 }
                 return JSON.stringify(results);
               } catch (e) {
@@ -82,12 +158,16 @@ class BscsPortalActivity : AppCompatActivity() {
             })();
         """.trimIndent()
 
-        private val DATE_REGEX = Regex("""(\d{1,2})[-/](\d{1,2}|[A-Za-z]{3,9})[-/](\d{4})""")
+        private val DATE_REGEX = Regex(
+            """(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[-/\s](?:\d{1,2}|[A-Za-z]{3,9})[-/\s,]+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})"""
+        )
         private val FORMATTERS = listOf(
+            DateTimeFormatter.ofPattern("yyyy-M-d", Locale.ENGLISH),
             DateTimeFormatter.ofPattern("d-M-yyyy", Locale.ENGLISH),
-            DateTimeFormatter.ofPattern("d/M/yyyy", Locale.ENGLISH),
-            DateTimeFormatter.ofPattern("d-MMM-yyyy", Locale.ENGLISH),
-            DateTimeFormatter.ofPattern("d-MMMM-yyyy", Locale.ENGLISH)
+            DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH),
+            DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH),
+            DateTimeFormatter.ofPattern("MMM d yyyy", Locale.ENGLISH),
+            DateTimeFormatter.ofPattern("MMMM d yyyy", Locale.ENGLISH)
         )
 
         internal fun parseBscsDomJson(jsonArrayText: String): List<GovtOrg> {
@@ -147,13 +227,23 @@ class BscsPortalActivity : AppCompatActivity() {
             return trimmed
         }
 
-        private fun extractDateIso(text: String): String? {
+        internal fun extractDateIso(text: String): String? {
             val m = DATE_REGEX.findAll(text).lastOrNull() ?: return null
-            val candidate = m.value.replace("/", "-")
-            for (fmt in FORMATTERS) {
-                try {
-                    return LocalDate.parse(candidate, fmt).toString()
-                } catch (_: Exception) {
+            val raw = m.value.trim()
+            val normalized = raw
+                .replace(",", " ")
+                .replace(Regex("""\s+"""), " ")
+                .trim()
+            val candidates = listOf(
+                normalized.replace("/", "-"),
+                normalized.replace("-", " ").replace("/", " ")
+            )
+            for (cand in candidates) {
+                for (fmt in FORMATTERS) {
+                    try {
+                        return LocalDate.parse(cand, fmt).toString()
+                    } catch (_: Exception) {
+                    }
                 }
             }
             return null
