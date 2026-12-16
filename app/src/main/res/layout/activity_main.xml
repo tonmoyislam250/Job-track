@@ -279,11 +279,13 @@
         </LinearLayout>
 
         <!-- SETTINGS PAGE -->
-        <ScrollView
+        <androidx.core.widget.NestedScrollView
             android:id="@+id/layoutSettingsPage"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:background="@color/cf_bg_subtle"
+            android:overScrollMode="ifContentScrolls"
+            android:scrollbars="none"
             android:visibility="gone">
 
             <LinearLayout
@@ -429,12 +431,14 @@
                         android:layout_marginTop="12dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
+                        android:stateListAnimator="@null"
                         android:text="Check for Updates"
                         android:textAllCaps="false"
                         android:textColor="@color/white"
                         android:textSize="13sp"
                         app:backgroundTint="@color/cf_blue_primary"
-                        app:cornerRadius="6dp" />
+                        app:cornerRadius="6dp"
+                        app:elevation="0dp" />
                 </LinearLayout>
 
                 <!-- Card 3: Home Screen Widget -->
@@ -471,11 +475,13 @@
                         android:layout_marginTop="12dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
+                        android:stateListAnimator="@null"
                         android:text="+ Add Home Screen Widget"
                         android:textAllCaps="false"
                         android:textColor="@color/cf_text_primary"
                         android:textSize="13sp"
                         app:cornerRadius="6dp"
+                        app:elevation="0dp"
                         app:strokeColor="@color/cf_border_strong" />
                 </LinearLayout>
 
@@ -530,6 +536,7 @@
                             android:insetBottom="0dp"
                             android:maxLines="1"
                             android:paddingHorizontal="8dp"
+                            android:stateListAnimator="@null"
                             android:text="Login &amp; Generate"
                             android:textAllCaps="false"
                             android:textColor="@color/white"
@@ -538,7 +545,8 @@
                             app:autoSizeMinTextSize="9.5sp"
                             app:autoSizeTextType="uniform"
                             app:backgroundTint="@color/cf_blue_primary"
-                            app:cornerRadius="6dp" />
+                            app:cornerRadius="6dp"
+                            app:elevation="0dp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnTokenSettings"
@@ -551,6 +559,7 @@
                             android:insetBottom="0dp"
                             android:maxLines="1"
                             android:paddingHorizontal="8dp"
+                            android:stateListAnimator="@null"
                             android:text="Paste / Edit"
                             android:textAllCaps="false"
                             android:textColor="@color/cf_text_primary"
@@ -559,11 +568,12 @@
                             app:autoSizeMinTextSize="9.5sp"
                             app:autoSizeTextType="uniform"
                             app:cornerRadius="6dp"
+                            app:elevation="0dp"
                             app:strokeColor="@color/cf_border_strong" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
-        </ScrollView>
+        </androidx.core.widget.NestedScrollView>
     </FrameLayout>
 
     <View

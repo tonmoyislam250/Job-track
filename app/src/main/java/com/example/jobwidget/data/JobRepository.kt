@@ -25,10 +25,12 @@ class JobRepository(
                 val oldPostsById = old.posts.associateBy { it.id }
                 val mergedPosts = fresh.posts.map { fp ->
                     val op = oldPostsById[fp.id]
-                    if (op != null && op.detailsLoaded) {
+                    val hasRichDetails = op != null && op.detailsLoaded &&
+                        (!op.responsibilitiesText.isNullOrBlank() || !op.requirementsText.isNullOrBlank())
+                    if (hasRichDetails) {
                         fp.copy(
                             detailsLoaded = true,
-                            ageText = op.ageText ?: fp.ageText,
+                            ageText = op!!.ageText ?: fp.ageText,
                             locationText = op.locationText ?: fp.locationText,
                             experienceText = op.experienceText ?: fp.experienceText,
                             responsibilitiesText = op.responsibilitiesText,

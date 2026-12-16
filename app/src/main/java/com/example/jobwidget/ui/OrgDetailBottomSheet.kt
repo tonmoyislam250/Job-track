@@ -133,7 +133,14 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
 
         renderOrg(org)
 
-        val needsDetailsFetch = org.posts.any { !it.detailsLoaded }
+        val needsDetailsFetch = if (org.sector == JobSector.PRIVATE) {
+            org.posts.any {
+                !it.detailsLoaded ||
+                    (it.responsibilitiesText.isNullOrBlank() && it.requirementsText.isNullOrBlank())
+            }
+        } else {
+            org.posts.any { !it.detailsLoaded }
+        }
         if (needsDetailsFetch) {
             binding.progressPosts.visibility = View.VISIBLE
             viewLifecycleOwner.lifecycleScope.launch {

@@ -308,5 +308,33 @@ class TeletalkParsingAndDeadlineTest {
         assertTrue(parsed.requirements!!.contains("Education"))
         assertTrue(parsed.requirements!!.contains("Fluent in English & Bangla."))
         assertTrue(parsed.requirements!!.contains("Hospitality Management, Team Leadership"))
+
+        // Verify exact Prime Essential Store structure (JobId 1568265)
+        val primeJson = """
+            {
+              "statuscode": "0",
+              "message": "Success",
+              "data": [
+                {
+                  "JobId": "1568265",
+                  "Age": "20 to 30 years",
+                  "JobLocation": "Dhaka",
+                  "experience": "<ul><li>1 to 3 years</li><li>Freshers are also encouraged to apply.</li></ul>",
+                  "JobDescription": "<p><strong>Key Job Responsibilities:</strong></p><ul><li><p>Order Confirmation: Call customers to confirm orders placed via our website.</p></li><li><p>Omnichannel Support: Respond professionally to customer messages.</p></li></ul>",
+                  "EducationRequirements": "<ul><li>Higher Secondary</li><li>Bachelor/Honors</li></ul>",
+                  "AdditionJobRequirements": "<ul><li>Age 20 to 30 years</li><li>Only Female</li></ul>",
+                  "SkillsRequired": ""
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val primeParsed = BdjobsPrivateApiClient.parseJobDetailJson(primeJson)
+        assertNotNull(primeParsed)
+        assertEquals("20 to 30 years", primeParsed!!.age)
+        assertEquals("1 to 3 years", primeParsed.experience)
+        assertTrue(primeParsed.responsibilities!!.contains("Order Confirmation"))
+        assertTrue(primeParsed.requirements!!.contains("Higher Secondary"))
+        assertTrue(primeParsed.requirements!!.contains("Only Female"))
     }
 }

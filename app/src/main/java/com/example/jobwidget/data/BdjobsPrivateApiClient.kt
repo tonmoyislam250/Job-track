@@ -318,7 +318,9 @@ class BdjobsPrivateApiClient(
             } else {
                 async(Dispatchers.IO) {
                     val firstPost = org.posts.firstOrNull() ?: return@async org
-                    if (firstPost.detailsLoaded) return@async org
+                    val alreadyHasRich = firstPost.detailsLoaded &&
+                        (!firstPost.responsibilitiesText.isNullOrBlank() || !firstPost.requirementsText.isNullOrBlank())
+                    if (alreadyHasRich) return@async org
                     val details = semaphore.withPermit {
                         fetchPrivateJobDetails(firstPost.id)
                     } ?: return@async org
@@ -342,13 +344,15 @@ class BdjobsPrivateApiClient(
     ): GovtOrg = coroutineScope {
         val semaphore = Semaphore(concurrency)
         val updatedPosts = org.posts.map { post ->
-            if (post.detailsLoaded) {
+            val alreadyHasRich = post.detailsLoaded &&
+                (!post.responsibilitiesText.isNullOrBlank() || !post.requirementsText.isNullOrBlank())
+            if (alreadyHasRich) {
                 async { post }
             } else {
                 async(Dispatchers.IO) {
                     val details = semaphore.withPermit {
                         fetchPrivateJobDetails(post.id)
-                    } ?: return@async post.copy(detailsLoaded = true)
+                    } ?: return@async post
                     applyDetailsToPost(post, details)
                 }
             }
