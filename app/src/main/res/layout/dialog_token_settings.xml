@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
@@ -14,22 +15,72 @@
         android:textStyle="bold" />
 
     <TextView
+        android:id="@+id/tvTokenDialogStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Sent in Authorization: Bearer &lt;token&gt; for org-list and public-details requests."
+        android:text="Checking status…"
         android:textColor="@color/cf_text_secondary"
-        android:textSize="12sp" />
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnDialogGenerateToken"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:maxLines="1"
+            android:paddingHorizontal="6dp"
+            android:text="Login &amp; Generate"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="12sp"
+            app:autoSizeMaxTextSize="12sp"
+            app:autoSizeMinTextSize="9.5sp"
+            app:autoSizeTextType="uniform"
+            app:backgroundTint="@color/cf_blue_primary"
+            app:cornerRadius="6dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnDialogPasteToken"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:maxLines="1"
+            android:paddingHorizontal="6dp"
+            android:text="Paste Clipboard"
+            android:textAllCaps="false"
+            android:textColor="@color/cf_text_primary"
+            android:textSize="12sp"
+            app:autoSizeMaxTextSize="12sp"
+            app:autoSizeMinTextSize="9.5sp"
+            app:autoSizeTextType="uniform"
+            app:cornerRadius="6dp"
+            app:strokeColor="@color/cf_border_strong" />
+    </LinearLayout>
 
     <EditText
         android:id="@+id/etBearerToken"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="10dp"
         android:background="@drawable/bg_cf_search"
         android:fontFamily="monospace"
         android:gravity="top|start"
-        android:hint="Paste JWT Bearer token…"
+        android:hint="Paste JWT Bearer token (or leave blank for public mode)…"
         android:inputType="textMultiLine"
         android:minLines="4"
         android:padding="10dp"

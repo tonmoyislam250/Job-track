@@ -30,10 +30,12 @@ import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.GovtOrg
 import com.example.jobwidget.data.JobRepository
 import com.example.jobwidget.data.JobSector
+import com.example.jobwidget.data.JwtUtils
 import com.example.jobwidget.databinding.ActivityMainBinding
 import com.example.jobwidget.ui.OrgDetailBottomSheet
 import com.example.jobwidget.ui.OrgGridAdapter
 import com.example.jobwidget.ui.PdfViewerActivity
+import com.example.jobwidget.ui.TeletalkLoginActivity
 import com.example.jobwidget.updater.AppUpdateManager
 import com.example.jobwidget.updater.ReleaseInfo
 import com.example.jobwidget.updater.UpdateCheckResult
@@ -64,6 +66,15 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val STATE_NAV_TAB = "state_nav_tab"
         private const val STATE_SECTOR = "state_sector"
+    }
+
+    private val tokenLoginLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        updateTokenStatusUi()
+        if (result.resultCode == RESULT_OK) {
+            refreshFromApi()
+        }
     }
 
     private val installPermissionLauncher = registerForActivityResult(
@@ -202,13 +213,16 @@ class MainActivity : AppCompatActivity() {
         binding.btnThemeDark.setOnClickListener { setThemePreference(AppPreferences.THEME_DARK) }
         binding.btnCheckUpdates.setOnClickListener { checkForAppUpdate(manual = true) }
         binding.btnAddWidgetSettings.setOnClickListener { requestPinWidget() }
+        binding.btnGenerateToken.setOnClickListener { launchTokenGenerator() }
         binding.btnTokenSettings.setOnClickListener { showTokenDialog() }
+        binding.tvTokenBanner.setOnClickListener { showTokenDialog() }
 
         val versionName = AppUpdateManager.getCurrentVersionName(this)
         val versionCode = AppUpdateManager.getCurrentVersionCode(this)
         binding.tvAppVersionInfo.text = "Installed: v$versionName (build $versionCode)"
 
         updateThemeControlsUi()
+        updateTokenStatusUi()
 
         binding.tabAll.setOnClickListener { selectFilter(FilterMode.ALL) }
         binding.tabThisMonth.setOnClickListener { selectFilter(FilterMode.THIS_MONTH) }
@@ -301,6 +315,7 @@ class MainActivity : AppCompatActivity() {
         if (currentSector == sector) return
         currentSector = sector
         updateSectorButtonsUi()
+        updateTokenStatusUi()
         if (currentNavTab != NavTab.JOBS) {
             selectNavTab(NavTab.JOBS)
         }
@@ -463,23 +478,93 @@ class MainActivity : AppCompatActivity() {
         sheet.show(supportFragmentManager, "OrgDetailBottomSheet")
     }
 
+    private fun launchTokenGenerator() {
+        tokenLoginLauncher.launch(Intent(this, TeletalkLoginActivity::class.java))
+    }
+
+    private fun updateTokenStatusUi() {
+        val status = JwtUtils.inspectToken(AppPreferences.getToken(this))
+        val accountPart = status.accountLabel?.let { " • $it" }.orEmpty()
+        binding.tvTokenStatus.text = "${status.formatSummary()}$accountPart"
+
+        val statusColor = when {
+            status.isExpired -> R.color.cf_red
+            status.isValidFormat -> R.color.cf_green
+            else -> R.color.cf_text_secondary
+        }
+        binding.tvTokenStatus.setTextColor(ContextCompat.getColor(this, statusColor))
+
+        binding.tvTokenBanner.visibility =
+            if (currentSector == JobSector.GOVT && status.isExpired) View.VISIBLE else View.GONE
+    }
+
     private fun showTokenDialog() {
         val dialogView = layoutInflater.inflate(R.layout.dialog_token_settings, null)
         val etToken = dialogView.findViewById<EditText>(R.id.etBearerToken)
-        etToken.setText(AppPreferences.getToken(this))
+        val tvDialogStatus = dialogView.findViewById<TextView>(R.id.tvTokenDialogStatus)
+        val btnGenerate = dialogView.findViewById<View>(R.id.btnDialogGenerateToken)
+        val btnPaste = dialogView.findViewById<View>(R.id.btnDialogPasteToken)
 
-        AlertDialog.Builder(this)
+        fun refreshDialogStatus(rawText: String) {
+            val status = JwtUtils.inspectToken(rawText)
+            val accountPart = status.accountLabel?.let { " ($it)" }.orEmpty()
+            tvDialogStatus.text = "${status.formatSummary()}$accountPart"
+            val color = when {
+                status.isExpired -> R.color.cf_red
+                status.isValidFormat -> R.color.cf_green
+                else -> R.color.cf_text_secondary
+            }
+            tvDialogStatus.setTextColor(ContextCompat.getColor(this, color))
+        }
+
+        val currentToken = AppPreferences.getToken(this)
+        etToken.setText(currentToken)
+        refreshDialogStatus(currentToken)
+
+        etToken.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                refreshDialogStatus(s?.toString().orEmpty())
+            }
+        })
+
+        val dialog = AlertDialog.Builder(this)
             .setView(dialogView)
             .setPositiveButton("Save & Sync") { _, _ ->
                 AppPreferences.saveToken(this, etToken.text.toString())
+                updateTokenStatusUi()
                 refreshFromApi()
             }
-            .setNeutralButton("Reset Default") { _, _ ->
-                AppPreferences.resetDefaultToken(this)
+            .setNeutralButton("Clear Token") { _, _ ->
+                AppPreferences.saveToken(this, "")
+                updateTokenStatusUi()
                 refreshFromApi()
             }
             .setNegativeButton("Cancel", null)
-            .show()
+            .create()
+
+        btnGenerate.setOnClickListener {
+            dialog.dismiss()
+            launchTokenGenerator()
+        }
+
+        btnPaste.setOnClickListener {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clipText = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+            val extracted = JwtUtils.extractJwtToken(clipText)
+            if (extracted != null) {
+                etToken.setText(extracted)
+                Toast.makeText(this, "JWT token pasted", Toast.LENGTH_SHORT).show()
+            } else if (clipText.isNotBlank()) {
+                etToken.setText(clipText.trim())
+                Toast.makeText(this, "Pasted clipboard text", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        dialog.show()
     }
 
     private fun requestPinWidget() {

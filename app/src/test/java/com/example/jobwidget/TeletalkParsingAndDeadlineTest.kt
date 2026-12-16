@@ -6,6 +6,7 @@ import com.example.jobwidget.data.GovtOrg
 import com.example.jobwidget.data.JobPost
 import com.example.jobwidget.data.JobRepository
 import com.example.jobwidget.data.JobSector
+import com.example.jobwidget.data.JwtUtils
 import com.example.jobwidget.data.TeletalkApiClient
 import com.example.jobwidget.updater.AppUpdateManager
 import org.junit.Assert.assertEquals
@@ -253,5 +254,26 @@ class TeletalkParsingAndDeadlineTest {
         assertEquals("2", company.posts[0].vacancy)
         assertEquals("Savar city • 0 to 4 years • ৳20000–40000", company.posts[0].metaSubtitle)
         assertEquals("https://bdjobs.com/h/details/1568307", company.posts[0].applicationSite)
+    }
+
+    @Test
+    fun jwtUtils_extractsAndInspectsExpiryAndAccount() {
+        val sampleJwt =
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwibmFtZSI6IlRvbm1veSIsImVtYWlsIjoidG9ubW95QGV4YW1wbGUuY29tIiwiZXhwIjoxODAwMDAwMDAwfQ.signature12345"
+
+        assertEquals(sampleJwt, JwtUtils.extractJwtToken("Authorization: Bearer $sampleJwt"))
+
+        val validStatus = JwtUtils.inspectToken(sampleJwt, nowEpochSec = 1790000000L)
+        assertTrue(validStatus.isValidFormat)
+        assertFalse(validStatus.isExpired)
+        assertEquals("Tonmoy • tonmoy@example.com", validStatus.accountLabel)
+
+        val expiredStatus = JwtUtils.inspectToken(sampleJwt, nowEpochSec = 1800000001L)
+        assertTrue(expiredStatus.isValidFormat)
+        assertTrue(expiredStatus.isExpired)
+
+        val emptyStatus = JwtUtils.inspectToken("")
+        assertTrue(emptyStatus.isEmpty)
+        assertFalse(emptyStatus.isExpired)
     }
 }

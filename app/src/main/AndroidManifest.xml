@@ -32,6 +32,10 @@
             android:name=".ui.PdfViewerActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ui.TeletalkLoginActivity"
+            android:exported="false" />
+
         <receiver
             android:name=".widget.JobDeadlineWidgetProvider"
             android:exported="true"

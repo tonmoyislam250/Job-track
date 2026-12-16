@@ -92,23 +92,39 @@ class TeletalkApiClient(
 
     @Throws(IOException::class)
     private fun executeGet(url: String, bearerToken: String): String {
+        val cleanToken = bearerToken.trim().removePrefix("Bearer ").trim()
         val requestBuilder = Request.Builder()
             .url(url)
             .get()
             .header("Accept", "application/json")
             .header("User-Agent", "GovtJobWidget/1.0")
 
-        val cleanToken = bearerToken.trim().removePrefix("Bearer ").trim()
         if (cleanToken.isNotEmpty()) {
             requestBuilder.header("Authorization", "Bearer $cleanToken")
         }
 
         client.newCall(requestBuilder.build()).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} for $url")
+            if (response.isSuccessful) {
+                return body
             }
-            return body
+            if ((response.code == 401 || response.code == 403) && cleanToken.isNotEmpty()) {
+                // Retry once without expired/rejected token for public endpoints
+                val fallbackReq = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("Accept", "application/json")
+                    .header("User-Agent", "GovtJobWidget/1.0")
+                    .build()
+                client.newCall(fallbackReq).execute().use { fallbackResp ->
+                    val fallbackBody = fallbackResp.body?.string().orEmpty()
+                    if (fallbackResp.isSuccessful) {
+                        return fallbackBody
+                    }
+                    throw IOException("HTTP ${fallbackResp.code} for $url")
+                }
+            }
+            throw IOException("HTTP ${response.code} for $url")
         }
     }
 

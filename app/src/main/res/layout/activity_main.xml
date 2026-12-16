@@ -217,6 +217,21 @@
                 android:visibility="gone" />
 
             <TextView
+                android:id="@+id/tvTokenBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/cf_orange_soft"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="8dp"
+                android:text="Teletalk token expired — Tap to generate or paste a fresh token"
+                android:textColor="@color/cf_orange_dark"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/tvErrorBanner"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -479,27 +494,70 @@
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvTokenStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Checking token status…"
+                        android:textColor="@color/cf_text_secondary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Update or reset the Bearer JWT sent to alljobs.teletalk.com.bd."
+                        android:text="Sign in to auto-capture a fresh token or paste one from clipboard."
                         android:textColor="@color/cf_text_muted"
-                        android:textSize="12sp" />
+                        android:textSize="11.5sp" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnTokenSettings"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="38dp"
+                        android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:text="Configure Bearer Token"
-                        android:textAllCaps="false"
-                        android:textColor="@color/cf_text_primary"
-                        android:textSize="13sp"
-                        app:cornerRadius="6dp"
-                        app:strokeColor="@color/cf_border_strong" />
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnGenerateToken"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
+                            android:text="Login &amp; Generate"
+                            android:textAllCaps="false"
+                            android:textColor="@color/white"
+                            android:textSize="12.5sp"
+                            app:autoSizeMaxTextSize="12.5sp"
+                            app:autoSizeMinTextSize="9.5sp"
+                            app:autoSizeTextType="uniform"
+                            app:backgroundTint="@color/cf_blue_primary"
+                            app:cornerRadius="6dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTokenSettings"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
+                            android:text="Paste / Edit"
+                            android:textAllCaps="false"
+                            android:textColor="@color/cf_text_primary"
+                            android:textSize="12.5sp"
+                            app:autoSizeMaxTextSize="12.5sp"
+                            app:autoSizeMinTextSize="9.5sp"
+                            app:autoSizeTextType="uniform"
+                            app:cornerRadius="6dp"
+                            app:strokeColor="@color/cf_border_strong" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>

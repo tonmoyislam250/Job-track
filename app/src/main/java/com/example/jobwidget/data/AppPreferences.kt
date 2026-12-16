@@ -29,7 +29,8 @@ object AppPreferences {
     }
 
     fun saveToken(context: Context, token: String) {
-        val cleaned = token.trim().removePrefix("Bearer ").trim()
+        val extracted = JwtUtils.extractJwtToken(token)
+        val cleaned = extracted ?: token.trim().removePrefix("Bearer ").trim()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_BEARER_TOKEN, cleaned)
