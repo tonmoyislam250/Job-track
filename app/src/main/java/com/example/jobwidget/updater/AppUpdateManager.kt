@@ -38,6 +38,8 @@ object AppUpdateManager {
         "https://api.github.com/repos/$REPO_SLUG/releases/latest"
     private const val LATEST_RELEASE_WEB_URL =
         "https://github.com/$REPO_SLUG/releases/latest"
+    private const val RELEASES_ATOM_URL =
+        "https://github.com/$REPO_SLUG/releases.atom"
     private const val UPDATES_DIR = "updates"
     const val ACTION_INSTALL_STATUS = "com.example.jobwidget.ACTION_INSTALL_STATUS"
 
@@ -169,13 +171,78 @@ object AppUpdateManager {
             resp.header("Content-Length")?.toLongOrNull() ?: 0L
         }
 
+        val notes = fetchNotesFromAtomFeed(tagName)
+
         return ReleaseInfo(
             tagName = tagName,
             title = "Release $tagName",
-            notes = "",
+            notes = notes,
             apkDownloadUrl = apkUrl,
             apkSizeBytes = apkSize
         )
+    }
+
+    private fun fetchNotesFromAtomFeed(tagName: String): String {
+        return try {
+            val req = Request.Builder()
+                .url(RELEASES_ATOM_URL)
+                .header("User-Agent", "JobTracking-Updater/1.0")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return ""
+                parseNotesFromAtom(resp.body?.string().orEmpty(), tagName)
+            }
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    internal fun parseNotesFromAtom(atomXml: String, tagName: String): String {
+        if (atomXml.isBlank()) return ""
+        val entryRegex = Regex("(?s)<entry>(.*?)</entry>")
+        for (match in entryRegex.findAll(atomXml)) {
+            val entry = match.groupValues[1]
+            if (!entry.contains("/$tagName\"") && !entry.contains("/$tagName<")) continue
+            val contentMatch = Regex("(?s)<content[^>]*>(.*?)</content>").find(entry) ?: continue
+            val decoded = decodeXmlEntities(contentMatch.groupValues[1])
+            return formatReleaseNotes(decoded)
+        }
+        return ""
+    }
+
+    internal fun formatReleaseNotes(raw: String): String {
+        if (raw.isBlank()) return ""
+        var text = raw
+            .replace(Regex("(?i)<li[^>]*>"), "\n• ")
+            .replace(Regex("(?i)</li>"), "")
+            .replace(Regex("(?i)<h[1-6][^>]*>"), "\n")
+            .replace(Regex("(?i)</h[1-6]>|</p>|<br\\s*/?>"), "\n")
+            .replace(Regex("<[^>]+>"), "")
+        text = decodeXmlEntities(text)
+        return text.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { line ->
+                when {
+                    line.startsWith("### ") -> line.removePrefix("### ").trim()
+                    line.startsWith("## ") -> line.removePrefix("## ").trim()
+                    line.startsWith("- ") -> "• " + line.removePrefix("- ").trim()
+                    line.startsWith("* ") -> "• " + line.removePrefix("* ").trim()
+                    else -> line
+                }
+            }
+            .joinToString("\n")
+    }
+
+    private fun decodeXmlEntities(input: String): String {
+        return input
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&nbsp;", " ")
     }
 
     internal fun extractTagFromReleaseUrl(url: String): String? {
@@ -310,7 +377,7 @@ object AppUpdateManager {
             ReleaseInfo(
                 tagName = tag,
                 title = root.optString("name", tag).ifBlank { tag },
-                notes = root.optString("body", "").trim(),
+                notes = formatReleaseNotes(root.optString("body", "").trim()),
                 apkDownloadUrl = url,
                 apkSizeBytes = apkSize
             )

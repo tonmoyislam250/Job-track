@@ -643,10 +643,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun showUpdateDialog(release: ReleaseInfo) {
         val currentVer = AppUpdateManager.getCurrentVersionName(this)
-        val notes = release.notes.takeIf { it.isNotBlank() }?.let { "\n\n$it" }.orEmpty()
+        val notes = release.notes.takeIf { it.isNotBlank() }
+            ?: "• Bug fixes and performance improvements"
+        val sizeMb = if (release.apkSizeBytes > 0L) {
+            String.format(Locale.ENGLISH, " (%.1f MB)", release.apkSizeBytes / (1024f * 1024f))
+        } else {
+            ""
+        }
         AlertDialog.Builder(this)
             .setTitle("Update Available (${release.tagName})")
-            .setMessage("Current version: v$currentVer\nLatest version: ${release.tagName}$notes")
+            .setMessage("Current: v$currentVer  →  Latest: ${release.tagName}$sizeMb\n\n$notes")
             .setPositiveButton("Update Now") { _, _ ->
                 if (AppUpdateManager.canRequestPackageInstalls(this)) {
                     startUpdateDownload(release)

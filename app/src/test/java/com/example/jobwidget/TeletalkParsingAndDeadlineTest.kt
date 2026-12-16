@@ -195,6 +195,20 @@ class TeletalkParsingAndDeadlineTest {
                 "https://github.com/tonmoyislam250/Job-track/releases/tag/v1.0.5"
             )
         )
+
+        val atomXml = """
+            <feed>
+              <entry>
+                <id>tag:github.com,2008:Repository/1/v1.0.9</id>
+                <link rel="alternate" href="https://github.com/tonmoyislam250/Job-track/releases/tag/v1.0.9"/>
+                <content type="html">&lt;h3&gt;What&#39;s Changed&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Added changelog in update dialog&lt;/li&gt;&lt;li&gt;Fixed Settings scroll lag&lt;/li&gt;&lt;/ul&gt;</content>
+              </entry>
+            </feed>
+        """.trimIndent()
+        val parsedNotes = AppUpdateManager.parseNotesFromAtom(atomXml, "v1.0.9")
+        assertTrue(parsedNotes.contains("What's Changed"))
+        assertTrue(parsedNotes.contains("• Added changelog in update dialog"))
+        assertTrue(parsedNotes.contains("• Fixed Settings scroll lag"))
     }
 
     @Test

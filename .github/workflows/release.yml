@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -64,10 +66,24 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk app-release.apk
           ls -lh app-release.apk
 
+      - name: Build release changelog
+        run: |
+          git fetch --tags --force || true
+          PREV_TAG=$(git tag --sort=-v:refname | head -n 1)
+          {
+            echo "### What's Changed"
+            if [ -n "$PREV_TAG" ]; then
+              git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s%n%b" | sed '/^$/d'
+            else
+              git log -n 10 --no-merges --pretty=format:"- %s%n%b" | sed '/^$/d'
+            fi
+          } > RELEASE_NOTES.md
+          cat RELEASE_NOTES.md
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG_NAME }}
           name: Release ${{ env.TAG_NAME }}
-          generate_release_notes: true
+          body_path: RELEASE_NOTES.md
           files: app-release.apk
