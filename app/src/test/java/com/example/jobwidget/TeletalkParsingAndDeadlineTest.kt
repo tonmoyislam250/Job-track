@@ -188,6 +188,12 @@ class TeletalkParsingAndDeadlineTest {
         assertTrue(AppUpdateManager.isNewerVersion("1.0.1", "1.0"))
         assertFalse(AppUpdateManager.isNewerVersion("v1.0", "1.0"))
         assertFalse(AppUpdateManager.isNewerVersion("v0.9.9", "1.0"))
+        assertEquals(
+            "v1.0.5",
+            AppUpdateManager.extractTagFromReleaseUrl(
+                "https://github.com/tonmoyislam250/Job-track/releases/tag/v1.0.5"
+            )
+        )
     }
 
     @Test

@@ -33,8 +33,11 @@ data class ReleaseInfo(
 )
 
 object AppUpdateManager {
-    private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/tonmoyislam250/Job-track/releases/latest"
+    private const val REPO_SLUG = "tonmoyislam250/Job-track"
+    private const val LATEST_RELEASE_API_URL =
+        "https://api.github.com/repos/$REPO_SLUG/releases/latest"
+    private const val LATEST_RELEASE_WEB_URL =
+        "https://github.com/$REPO_SLUG/releases/latest"
     private const val UPDATES_DIR = "updates"
     const val ACTION_INSTALL_STATUS = "com.example.jobwidget.ACTION_INSTALL_STATUS"
 
@@ -42,6 +45,12 @@ object AppUpdateManager {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
+        .build()
+
+    private val noRedirectClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(false)
         .build()
 
     fun cleanupOldApks(context: Context) {
@@ -103,31 +112,81 @@ object AppUpdateManager {
 
     suspend fun checkForUpdateDetailed(context: Context): UpdateCheckResult = withContext(Dispatchers.IO) {
         try {
-            val request = Request.Builder()
-                .url(LATEST_RELEASE_URL)
-                .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "CFGovtJobs-Updater/1.0")
-                .build()
+            val currentVersion = getCurrentVersionName(context)
 
-            client.newCall(request).execute().use { response ->
-                if (response.code == 404) {
-                    return@withContext UpdateCheckResult.UpToDate(getCurrentVersionName(context))
-                }
-                if (!response.isSuccessful) {
-                    return@withContext UpdateCheckResult.Error("GitHub returned HTTP ${response.code}")
-                }
-                val body = response.body?.string().orEmpty()
-                val release = parseLatestRelease(body)
-                val currentVersion = getCurrentVersionName(context)
-                if (release != null && isNewerVersion(release.tagName, currentVersion)) {
-                    UpdateCheckResult.Available(release)
-                } else {
-                    UpdateCheckResult.UpToDate(currentVersion)
-                }
+            val apiRelease = fetchLatestViaApi()
+            val release = apiRelease ?: fetchLatestViaWebRedirect()
+                ?: return@withContext UpdateCheckResult.UpToDate(currentVersion)
+
+            if (isNewerVersion(release.tagName, currentVersion)) {
+                UpdateCheckResult.Available(release)
+            } else {
+                UpdateCheckResult.UpToDate(currentVersion)
             }
         } catch (e: Exception) {
             UpdateCheckResult.Error(e.message ?: "Network error")
         }
+    }
+
+    private fun fetchLatestViaApi(): ReleaseInfo? {
+        return try {
+            val request = Request.Builder()
+                .url(LATEST_RELEASE_API_URL)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "JobTracking-Updater/1.0")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                parseLatestRelease(response.body?.string().orEmpty())
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun fetchLatestViaWebRedirect(): ReleaseInfo? {
+        val headOrGet = Request.Builder()
+            .url(LATEST_RELEASE_WEB_URL)
+            .header("User-Agent", "JobTracking-Updater/1.0")
+            .build()
+
+        val tagName = noRedirectClient.newCall(headOrGet).execute().use { response ->
+            val location = response.header("Location").orEmpty()
+            extractTagFromReleaseUrl(location)
+                ?: extractTagFromReleaseUrl(response.request.url.toString())
+        } ?: return null
+
+        val apkUrl = "https://github.com/$REPO_SLUG/releases/download/$tagName/app-release.apk"
+        val headApk = Request.Builder()
+            .url(apkUrl)
+            .head()
+            .header("User-Agent", "JobTracking-Updater/1.0")
+            .build()
+
+        val apkSize = client.newCall(headApk).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            resp.header("Content-Length")?.toLongOrNull() ?: 0L
+        }
+
+        return ReleaseInfo(
+            tagName = tagName,
+            title = "Release $tagName",
+            notes = "",
+            apkDownloadUrl = apkUrl,
+            apkSizeBytes = apkSize
+        )
+    }
+
+    internal fun extractTagFromReleaseUrl(url: String): String? {
+        val marker = "/releases/tag/"
+        val idx = url.indexOf(marker)
+        if (idx == -1) return null
+        val tag = url.substring(idx + marker.length)
+            .substringBefore("?")
+            .substringBefore("#")
+            .trim()
+        return tag.takeIf { it.isNotEmpty() }
     }
 
     suspend fun downloadAndInstallUpdate(
