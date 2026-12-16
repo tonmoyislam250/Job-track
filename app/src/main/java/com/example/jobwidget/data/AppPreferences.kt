@@ -1,0 +1,140 @@
+package com.example.jobwidget.data
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+object AppPreferences {
+    private const val PREFS_NAME = "govt_job_prefs"
+    private const val KEY_BEARER_TOKEN = "bearer_token"
+    private const val KEY_LAST_SYNC_MS = "last_sync_ms"
+    private const val CACHE_FILE_NAME = "cached_orgs_v1.json"
+
+    const val DEFAULT_BEARER_TOKEN =
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6ODczNjg1LCJuYW1lIjoiVG9ubW95IiwiZW1haWwiOiJ0b25tb3lrOTgzQGdtYWlsLmNvbSIsInBob25lX251bWJlciI6Ijg4MDEzMDQ3MTM1MDUiLCJ1c2VyX25hbWUiOm51bGwsImlzX2FjdGl2ZSI6dHJ1ZSwiaXNfc3RhZmYiOmZhbHNlLCJpc19wcmVtaXVtIjp0cnVlLCJwcm9maWxlX3ZlcmlmaWVkIjpmYWxzZSwidXNlcl90eXBlIjoxLCJqb2Jfc2Vla2VyX2lkIjoiOEVFSFQwRklYRiIsImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJwaG9uZV92ZXJpZmllZCI6dHJ1ZSwicGFja2FnZV9leHBpcmVkX2F0IjoiMjAyNy0wMy0yOVQxNzo1OTo1OS45OTlaIiwiaXNfZ292dF9yZWNydWl0ZXIiOmZhbHNlLCJpc19wcml2YXRlX3JlY3J1aXRlciI6ZmFsc2UsImlzX2dvb2dsZSI6dHJ1ZSwiaXNfZmFjZWJvb2siOmZhbHNlLCJpc19saW5rZWRfaW4iOmZhbHNlLCJpc19yZWNydWl0ZXJfc3RhZmYiOmZhbHNlLCJpc19zdXBlcl9hZG1pbiI6ZmFsc2UsImlzX2FkbWluIjpmYWxzZSwiaXNfbWFuYWdlciI6ZmFsc2UsImlhdCI6MTc5NTU4ODI5OSwiZXhwIjoxNzk2MTkzMDk5fQ.MG4KjU-AzXpckrIWpFU5HnyX84PdxYMtBxMZ1yHWDUI"
+
+    fun getToken(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_BEARER_TOKEN, DEFAULT_BEARER_TOKEN) ?: DEFAULT_BEARER_TOKEN
+    }
+
+    fun saveToken(context: Context, token: String) {
+        val cleaned = token.trim().removePrefix("Bearer ").trim()
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_BEARER_TOKEN, cleaned)
+            .apply()
+    }
+
+    fun resetDefaultToken(context: Context) {
+        saveToken(context, DEFAULT_BEARER_TOKEN)
+    }
+
+    fun getLastSyncMs(context: Context): Long {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_SYNC_MS, 0L)
+    }
+
+    fun saveCachedOrgs(context: Context, orgs: List<GovtOrg>, syncTimeMs: Long = System.currentTimeMillis()) {
+        val jsonArray = JSONArray()
+        for (org in orgs) {
+            val orgObj = JSONObject().apply {
+                put("id", org.id)
+                put("name", org.name)
+                putOpt("nameBn", org.nameBn)
+                put("shortName", org.shortName)
+                putOpt("logoPath", org.logoPath)
+                putOpt("website", org.website)
+                putOpt("jobCreatedAt", org.jobCreatedAt)
+                putOpt("deadlineDateIso", org.deadlineDateIso)
+                putOpt("advertisementFile", org.advertisementFile)
+                putOpt("applicationSite", org.applicationSite)
+                val postsArr = JSONArray()
+                for (post in org.posts) {
+                    postsArr.put(JSONObject().apply {
+                        put("id", post.id)
+                        put("jobTitle", post.jobTitle)
+                        putOpt("jobTitleBn", post.jobTitleBn)
+                        put("organizationId", post.organizationId)
+                        putOpt("vacancy", post.vacancy)
+                        put("vacancyNotSpecific", post.vacancyNotSpecific)
+                        putOpt("deadlineDateIso", post.deadlineDateIso)
+                        putOpt("advertisementFile", post.advertisementFile)
+                        putOpt("applicationSite", post.applicationSite)
+                        if (post.minAge != null) put("minAge", post.minAge)
+                        if (post.maxAge != null) put("maxAge", post.maxAge)
+                        put("detailsLoaded", post.detailsLoaded)
+                    })
+                }
+                put("posts", postsArr)
+            }
+            jsonArray.put(orgObj)
+        }
+
+        val cacheFile = File(context.filesDir, CACHE_FILE_NAME)
+        cacheFile.writeText(jsonArray.toString())
+
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_LAST_SYNC_MS, syncTimeMs)
+            .apply()
+    }
+
+    fun loadCachedOrgs(context: Context): List<GovtOrg> {
+        val cacheFile = File(context.filesDir, CACHE_FILE_NAME)
+        if (!cacheFile.exists()) return emptyList()
+        return try {
+            val arr = JSONArray(cacheFile.readText())
+            val list = ArrayList<GovtOrg>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val postsArr = obj.optJSONArray("posts") ?: JSONArray()
+                val posts = ArrayList<JobPost>(postsArr.length())
+                for (j in 0 until postsArr.length()) {
+                    val p = postsArr.getJSONObject(j)
+                    posts.add(
+                        JobPost(
+                            id = p.getInt("id"),
+                            jobTitle = p.optString("jobTitle", ""),
+                            jobTitleBn = p.optStringOrNull("jobTitleBn"),
+                            organizationId = p.optInt("organizationId", obj.getInt("id")),
+                            vacancy = p.optStringOrNull("vacancy"),
+                            vacancyNotSpecific = p.optBoolean("vacancyNotSpecific", false),
+                            deadlineDateIso = p.optStringOrNull("deadlineDateIso"),
+                            advertisementFile = p.optStringOrNull("advertisementFile"),
+                            applicationSite = p.optStringOrNull("applicationSite"),
+                            minAge = if (p.has("minAge") && !p.isNull("minAge")) p.getInt("minAge") else null,
+                            maxAge = if (p.has("maxAge") && !p.isNull("maxAge")) p.getInt("maxAge") else null,
+                            detailsLoaded = p.optBoolean("detailsLoaded", false)
+                        )
+                    )
+                }
+                list.add(
+                    GovtOrg(
+                        id = obj.getInt("id"),
+                        name = obj.optString("name", ""),
+                        nameBn = obj.optStringOrNull("nameBn"),
+                        shortName = obj.optString("shortName", ""),
+                        logoPath = obj.optStringOrNull("logoPath"),
+                        website = obj.optStringOrNull("website"),
+                        jobCreatedAt = obj.optStringOrNull("jobCreatedAt"),
+                        posts = posts,
+                        deadlineDateIso = obj.optStringOrNull("deadlineDateIso"),
+                        advertisementFile = obj.optStringOrNull("advertisementFile"),
+                        applicationSite = obj.optStringOrNull("applicationSite")
+                    )
+                )
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+}
+
+internal fun JSONObject.optStringOrNull(key: String): String? {
+    if (!has(key) || isNull(key)) return null
+    val value = optString(key, "").trim()
+    return if (value.isEmpty() || value.equals("null", ignoreCase = true)) null else value
+}

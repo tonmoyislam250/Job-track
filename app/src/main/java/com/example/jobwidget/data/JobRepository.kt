@@ -1,0 +1,92 @@
+package com.example.jobwidget.data
+
+import android.content.Context
+import com.example.jobwidget.widget.JobDeadlineWidgetProvider
+import java.time.LocalDate
+
+class JobRepository(
+    private val apiClient: TeletalkApiClient = TeletalkApiClient()
+) {
+    fun getCachedOrgs(context: Context): List<GovtOrg> {
+        return AppPreferences.loadCachedOrgs(context)
+    }
+
+    fun getLastSyncMs(context: Context): Long {
+        return AppPreferences.getLastSyncMs(context)
+    }
+
+    suspend fun syncAllOrgs(context: Context): Result<List<GovtOrg>> {
+        return try {
+            val token = AppPreferences.getToken(context)
+            val existingById = AppPreferences.loadCachedOrgs(context).associateBy { it.id }
+
+            val rawOrgs = apiClient.fetchAllOrgs(token)
+            val mergedInput = rawOrgs.map { fresh ->
+                val old = existingById[fresh.id] ?: return@map fresh
+                val oldPostsById = old.posts.associateBy { it.id }
+                val mergedPosts = fresh.posts.map { fp ->
+                    val op = oldPostsById[fp.id]
+                    if (op != null && op.detailsLoaded) {
+                        fp.copy(
+                            vacancy = op.vacancy,
+                            vacancyNotSpecific = op.vacancyNotSpecific,
+                            deadlineDateIso = op.deadlineDateIso,
+                            advertisementFile = op.advertisementFile,
+                            applicationSite = op.applicationSite,
+                            minAge = op.minAge,
+                            maxAge = op.maxAge,
+                            detailsLoaded = true
+                        )
+                    } else {
+                        fp
+                    }
+                }
+                fresh.copy(
+                    posts = mergedPosts,
+                    deadlineDateIso = old.deadlineDateIso,
+                    advertisementFile = old.advertisementFile,
+                    applicationSite = old.applicationSite
+                )
+            }
+
+            // Always fetch fresh first-job details for orgs missing details (or refresh all first-job details)
+            val enriched = apiClient.enrichOrgsWithFirstJobDetails(mergedInput, token)
+            AppPreferences.saveCachedOrgs(context, enriched)
+            JobDeadlineWidgetProvider.notifyDataChanged(context)
+            Result.success(enriched)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun loadAllPostVacanciesForOrg(
+        context: Context,
+        org: GovtOrg
+    ): GovtOrg {
+        val token = AppPreferences.getToken(context)
+        val updatedOrg = apiClient.enrichAllPostsForOrg(org, token)
+
+        val current = AppPreferences.loadCachedOrgs(context)
+        if (current.isNotEmpty()) {
+            val updatedList = current.map { if (it.id == updatedOrg.id) updatedOrg else it }
+            AppPreferences.saveCachedOrgs(context, updatedList, AppPreferences.getLastSyncMs(context))
+        }
+        return updatedOrg
+    }
+
+    companion object {
+        fun getCurrentMonthOrgs(
+            orgs: List<GovtOrg>,
+            now: LocalDate = LocalDate.now(DeadlineUtils.DHAKA_ZONE)
+        ): List<GovtOrg> {
+            return orgs
+                .filter { DeadlineUtils.isInCurrentMonth(it.deadlineDateIso, now) }
+                .sortedWith(
+                    compareBy<GovtOrg>(
+                        { DeadlineUtils.parseDeadlineLocalDate(it.deadlineDateIso) },
+                        { it.displayShortName }
+                    )
+                )
+        }
+    }
+}

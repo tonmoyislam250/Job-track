@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cloudflare Orange Stylized Cloud (Centered inside 66dp safe zone) -->
+    <path android:pathData="M71.6,49.8C70.1,41.6 63.0,35.5 54.4,35.5c-7.0,0 -13.1,4.0 -16.1,9.9c-7.2,0.8 -12.8,6.9 -12.8,14.3c0,7.9 6.4,14.3 14.3,14.3h30.8c6.6,0 11.9,-5.3 11.9,-11.9C82.5,55.8 77.7,50.5 71.6,49.8z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="82"
+                android:endY="74"
+                android:startX="26"
+                android:startY="36"
+                android:type="linear">
+                <item
+                    android:color="#FF6633"
+                    android:offset="0.0" />
+                <item
+                    android:color="#F38020"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Crisp White Ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,44.5a12.5,12.5 0,1 0,0.01 0z"
+        android:strokeWidth="2.4"
+        android:strokeColor="#FFFFFF" />
+    <!-- Calendar Card -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,50.5h12c1.1,0 2,0.9 2,2v10c0,1.1 -0.9,2 -2,2H48c-1.1,0 -2,-0.9 -2,-2v-10C46,51.4 46.9,50.5 48,50.5z" />
+    <!-- Calendar Rings -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50,48.5h2v3h-2zM56,48.5h2v3h-2z" />
+    <!-- Checkmark Cutout -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M50.5,57.5l2.5,2.5l5,-5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.1"
+        android:strokeColor="#F38020" />
+</vector>

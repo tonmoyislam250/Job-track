@@ -1,0 +1,168 @@
+package com.example.jobwidget
+
+import com.example.jobwidget.data.DeadlineUtils
+import com.example.jobwidget.data.GovtOrg
+import com.example.jobwidget.data.JobPost
+import com.example.jobwidget.data.JobRepository
+import com.example.jobwidget.data.TeletalkApiClient
+import com.example.jobwidget.updater.AppUpdateManager
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class TeletalkParsingAndDeadlineTest {
+
+    @Test
+    fun parseOrgListPage_extractsOrgAndPosts() {
+        val sampleJson = """
+            {
+              "status": "success",
+              "count": 53,
+              "govtOrgJobs": [
+                {
+                  "id": 951,
+                  "name": "Bangladesh Bureau of Statistics(BBS)",
+                  "name_bn": "বাংলাদেশ পরিসংখ্যান ব্যুরো",
+                  "short_name": "BBS",
+                  "logo": "public/recruiter/organization/logo/gov-job-organization-logo-1711949719552.png",
+                  "website": "https://bbs.gov.bd/",
+                  "job_created_at": "2026-12-15T10:03:56.684Z",
+                  "govt_jobs": [
+                    {
+                      "id": 15781,
+                      "job_title": "Statistical Assistant",
+                      "job_title_bn": "পরিসংখ্যান সহকারী",
+                      "organization_id": 951
+                    },
+                    {
+                      "id": 15783,
+                      "job_title": "Editing and Coding Assistant",
+                      "job_title_bn": null,
+                      "organization_id": 951
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val (count, orgs) = TeletalkApiClient.parseOrgListPage(sampleJson)
+        assertEquals(53, count)
+        assertEquals(1, orgs.size)
+
+        val bbs = orgs.first()
+        assertEquals(951, bbs.id)
+        assertEquals("BBS", bbs.shortName)
+        assertEquals(15781, bbs.firstJobId)
+        assertEquals(2, bbs.posts.size)
+        assertEquals("Statistical Assistant", bbs.posts[0].jobTitle)
+        assertEquals(null, bbs.posts[1].jobTitleBn)
+    }
+
+    @Test
+    fun parseJobDetails_extractsVacancyDeadlineAndPdf() {
+        val sampleDetails = """
+            {
+              "status": "success",
+              "details": {
+                "id": 15781,
+                "job_title": "Statistical Assistant",
+                "job_title_bn": "পরিসংখ্যান সহকারী",
+                "vacancy": "24",
+                "min_age": 18,
+                "max_age": 32,
+                "application_site": "https://bbs.teletalk.com.bd/",
+                "advertisement_file": "public/uploads/governments/jobs/advertisement-1797327917697.pdf",
+                "deadline_date": "2026-12-31T11:00:00.000Z",
+                "vacancy_not_specific": false
+              }
+            }
+        """.trimIndent()
+
+        val details = TeletalkApiClient.parseJobDetails(sampleDetails)
+        assertNotNull(details)
+        assertEquals("24", details!!.vacancy)
+        assertEquals("2026-12-31T11:00:00.000Z", details.deadlineDateIso)
+        assertEquals(
+            "https://alljobs.teletalk.com.bd/media/public/uploads/governments/jobs/advertisement-1797327917697.pdf",
+            DeadlineUtils.formatMediaUrl(details.advertisementFile)
+        )
+    }
+
+    @Test
+    fun currentMonthFilterAndSorting_worksInDhakaTimezone() {
+        val now = LocalDate.of(2026, 12, 16)
+        assertTrue(DeadlineUtils.isInCurrentMonth("2026-12-31T11:00:00.000Z", now))
+        assertTrue(DeadlineUtils.isInCurrentMonth("2026-12-17T11:00:00.000Z", now))
+        assertFalse(DeadlineUtils.isInCurrentMonth("2027-01-08T11:00:00.000Z", now))
+
+        assertEquals(15L, DeadlineUtils.daysRemaining("2026-12-31T11:00:00.000Z", now))
+        assertEquals("Dec 31", DeadlineUtils.formatShortDate("2026-12-31T11:00:00.000Z"))
+        assertEquals("15d left", DeadlineUtils.formatDaysLeftBadge("2026-12-31T11:00:00.000Z", now))
+    }
+
+    @Test
+    fun repositoryCurrentMonthOrgs_filtersAndSortsSoonestFirst() {
+        val decLate = GovtOrg(
+            id = 1,
+            name = "Late Dec Org",
+            shortName = "LDO",
+            posts = listOf(JobPost(10, "Post A", organizationId = 1)),
+            deadlineDateIso = "2026-12-31T11:00:00.000Z"
+        )
+        val decSoon = GovtOrg(
+            id = 2,
+            name = "Soon Dec Org",
+            shortName = "SDO",
+            posts = listOf(JobPost(20, "Post B", organizationId = 2)),
+            deadlineDateIso = "2026-12-17T11:00:00.000Z"
+        )
+        val janOrg = GovtOrg(
+            id = 3,
+            name = "Next Month Org",
+            shortName = "NMO",
+            posts = listOf(JobPost(30, "Post C", organizationId = 3)),
+            deadlineDateIso = "2027-01-14T11:00:00.000Z"
+        )
+
+        val referenceDate = LocalDate.of(2026, 12, 16)
+        assertEquals(
+            listOf(2, 1),
+            JobRepository.getCurrentMonthOrgs(listOf(decLate, decSoon, janOrg), referenceDate).map { it.id }
+        )
+    }
+
+    @Test
+    fun appUpdateManager_parsesReleaseAndComparesSemver() {
+        val releaseJson = """
+            {
+              "tag_name": "v1.2.0",
+              "name": "Release 1.2.0",
+              "body": "Bug fixes and widget improvements",
+              "draft": false,
+              "assets": [
+                {
+                  "name": "app-release.apk",
+                  "size": 6258284,
+                  "browser_download_url": "https://github.com/tonmoyislam250/Job-track/releases/download/v1.2.0/app-release.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val release = AppUpdateManager.parseLatestRelease(releaseJson)
+        assertNotNull(release)
+        assertEquals("v1.2.0", release!!.tagName)
+        assertEquals(
+            "https://github.com/tonmoyislam250/Job-track/releases/download/v1.2.0/app-release.apk",
+            release.apkDownloadUrl
+        )
+        assertTrue(AppUpdateManager.isNewerVersion("v1.2.0", "1.0"))
+        assertTrue(AppUpdateManager.isNewerVersion("1.0.1", "1.0"))
+        assertFalse(AppUpdateManager.isNewerVersion("v1.0", "1.0"))
+        assertFalse(AppUpdateManager.isNewerVersion("v0.9.9", "1.0"))
+    }
+}

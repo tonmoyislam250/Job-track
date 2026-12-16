@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Teletalk API Bearer Token"
+        android:textColor="@color/cf_text_primary"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Sent in Authorization: Bearer &lt;token&gt; for org-list and public-details requests."
+        android:textColor="@color/cf_text_secondary"
+        android:textSize="12sp" />
+
+    <EditText
+        android:id="@+id/etBearerToken"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_cf_search"
+        android:fontFamily="monospace"
+        android:gravity="top|start"
+        android:hint="Paste JWT Bearer token…"
+        android:inputType="textMultiLine"
+        android:minLines="4"
+        android:padding="10dp"
+        android:textColor="@color/cf_text_primary"
+        android:textSize="11sp" />
+</LinearLayout>

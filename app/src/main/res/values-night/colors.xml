@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Authentic dash.cloudflare.com Dark Mode Palette -->
+    <color name="cf_orange">#F38020</color>
+    <color name="cf_orange_bright">#F6821F</color>
+    <color name="cf_orange_dark">#FB923C</color>
+    <color name="cf_orange_soft">#2A180B</color>
+    <color name="cf_orange_border">#5C3317</color>
+
+    <color name="cf_blue">#60A5FA</color>
+    <color name="cf_blue_primary">#1D63ED</color>
+    <color name="cf_blue_soft">#172554</color>
+
+    <color name="cf_bg">#0A0A0A</color>
+    <color name="cf_bg_subtle">#000000</color>
+    <color name="cf_surface">#121212</color>
+    <color name="cf_surface_subtle">#1E1E1E</color>
+    <color name="cf_border">#2A2A2A</color>
+    <color name="cf_border_strong">#3A3A3A</color>
+
+    <color name="cf_text_primary">#F5F5F5</color>
+    <color name="cf_text_secondary">#B3B3B3</color>
+    <color name="cf_text_muted">#7A7A7A</color>
+
+    <color name="cf_icon_gray">#D4D4D8</color>
+
+    <color name="cf_green">#34D399</color>
+    <color name="cf_green_soft">#0B291E</color>
+
+    <color name="cf_red">#F87171</color>
+    <color name="cf_red_soft">#2A1215</color>
+
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+</resources>

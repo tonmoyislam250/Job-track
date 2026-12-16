@@ -1,0 +1,325 @@
+package com.example.jobwidget.ui
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
+import android.util.LruCache
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.example.jobwidget.data.AppPreferences
+import com.example.jobwidget.databinding.ActivityPdfViewerBinding
+import com.example.jobwidget.databinding.ItemPdfPageBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+class PdfViewerActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityPdfViewerBinding
+    private var fileDescriptor: ParcelFileDescriptor? = null
+    private var pdfRenderer: PdfRenderer? = null
+    private val renderMutex = Mutex()
+    private var pageAdapter: PdfPagesAdapter? = null
+
+    companion object {
+        private const val EXTRA_PDF_URL = "extra_pdf_url"
+        private const val EXTRA_TITLE = "extra_title"
+        private const val EXTRA_ORG_SHORT = "extra_org_short"
+
+        fun createIntent(
+            context: Context,
+            pdfUrl: String,
+            title: String,
+            orgShortName: String
+        ): Intent {
+            return Intent(context, PdfViewerActivity::class.java).apply {
+                putExtra(EXTRA_PDF_URL, pdfUrl)
+                putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_ORG_SHORT, orgShortName)
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityPdfViewerBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        val pdfUrl = intent.getStringExtra(EXTRA_PDF_URL).orEmpty()
+        val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Circular PDF" }
+        val orgShort = intent.getStringExtra(EXTRA_ORG_SHORT).orEmpty().ifBlank { "GOVT" }
+
+        binding.tvPdfTitle.text = "$orgShort • $title"
+        binding.btnBack.setOnClickListener { finish() }
+
+        if (pdfUrl.isBlank()) {
+            showError("Invalid circular URL.")
+            return
+        }
+
+        val layoutManager = LinearLayoutManager(this)
+        binding.rvPdfPages.layoutManager = layoutManager
+        binding.rvPdfPages.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val total = pdfRenderer?.pageCount ?: 0
+                if (total <= 0) return
+                val pos = layoutManager.findFirstVisibleItemPosition().coerceAtLeast(0)
+                binding.tvPageIndicator.text = "${pos + 1} / $total"
+            }
+        })
+
+        loadAndDownloadPdf(pdfUrl, orgShort)
+    }
+
+    private fun loadAndDownloadPdf(pdfUrl: String, orgShort: String) {
+        binding.progressPdf.visibility = View.VISIBLE
+        binding.tvPdfError.visibility = View.GONE
+        binding.tvDownloadStatus.text = "Downloading circular…"
+
+        lifecycleScope.launch {
+            try {
+                val (localFile, downloadLocationText) = withContext(Dispatchers.IO) {
+                    val fileName = buildFileName(pdfUrl, orgShort)
+                    val cacheDir = File(filesDir, "circulars").apply { mkdirs() }
+                    val cachedFile = File(cacheDir, fileName)
+
+                    if (!cachedFile.exists() || cachedFile.length() == 0L) {
+                        downloadFile(pdfUrl, cachedFile)
+                    }
+
+                    val marker = File(cacheDir, "$fileName.exported")
+                    val exportedLabel = if (!marker.exists()) {
+                        val savedDesc = saveCopyToDownloads(cachedFile, fileName)
+                        marker.writeText(savedDesc)
+                        savedDesc
+                    } else {
+                        marker.readText().ifBlank { "Saved to Downloads" }
+                    }
+
+                    cachedFile to exportedLabel
+                }
+
+                openRenderer(localFile, downloadLocationText)
+            } catch (e: Exception) {
+                showError("Failed to open PDF: ${e.message ?: "Network error"}")
+            }
+        }
+    }
+
+    private fun buildFileName(pdfUrl: String, orgShort: String): String {
+        val rawName = Uri.parse(pdfUrl).lastPathSegment?.takeIf { it.endsWith(".pdf", true) }
+            ?: "circular.pdf"
+        val cleanOrg = orgShort.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        return "${cleanOrg}_$rawName"
+    }
+
+    @Throws(IOException::class)
+    private fun downloadFile(pdfUrl: String, destFile: File) {
+        val client = OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+
+        val reqBuilder = Request.Builder()
+            .url(pdfUrl)
+            .header("User-Agent", "GovtJobWidget/1.0")
+
+        val token = AppPreferences.getToken(this).trim()
+        if (token.isNotEmpty()) {
+            reqBuilder.header("Authorization", "Bearer $token")
+        }
+
+        client.newCall(reqBuilder.build()).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("HTTP ${response.code}")
+            }
+            val body = response.body ?: throw IOException("Empty response")
+            val tempFile = File(destFile.parentFile, "${destFile.name}.tmp")
+            body.byteStream().use { input ->
+                tempFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            if (!tempFile.renameTo(destFile)) {
+                tempFile.copyTo(destFile, overwrite = true)
+                tempFile.delete()
+            }
+        }
+    }
+
+    private fun saveCopyToDownloads(sourceFile: File, fileName: String): String {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/CFGovtJobs")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        sourceFile.inputStream().use { inp -> inp.copyTo(out) }
+                    }
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    contentResolver.update(uri, values, null, null)
+                    "Downloaded to Downloads/CFGovtJobs/$fileName"
+                } else {
+                    "Cached offline"
+                }
+            } else {
+                val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                dir.mkdirs()
+                val outFile = File(dir, fileName)
+                sourceFile.copyTo(outFile, overwrite = true)
+                "Saved to ${outFile.name}"
+            }
+        } catch (_: Exception) {
+            "Cached offline"
+        }
+    }
+
+    private fun openRenderer(file: File, statusLabel: String) {
+        try {
+            val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            val renderer = PdfRenderer(pfd)
+            fileDescriptor = pfd
+            pdfRenderer = renderer
+
+            val count = renderer.pageCount
+            binding.progressPdf.visibility = View.GONE
+            binding.tvDownloadStatus.text = statusLabel
+            binding.tvPageIndicator.text = if (count > 0) "1 / $count" else "0 / 0"
+
+            val adapter = PdfPagesAdapter(renderer)
+            pageAdapter = adapter
+            binding.rvPdfPages.adapter = adapter
+        } catch (e: Exception) {
+            showError("Could not render PDF: ${e.message ?: "Invalid file"}")
+        }
+    }
+
+    private fun showError(msg: String) {
+        binding.progressPdf.visibility = View.GONE
+        binding.tvDownloadStatus.text = "Error"
+        binding.tvPdfError.visibility = View.VISIBLE
+        binding.tvPdfError.text = msg
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        pageAdapter?.clearCache()
+        try {
+            pdfRenderer?.close()
+        } catch (_: Exception) {
+        }
+        try {
+            fileDescriptor?.close()
+        } catch (_: Exception) {
+        }
+    }
+
+    private inner class PdfPagesAdapter(
+        private val renderer: PdfRenderer
+    ) : RecyclerView.Adapter<PdfPagesAdapter.PageViewHolder>() {
+
+        private val cache = object : LruCache<Int, Bitmap>(6) {
+            override fun entryRemoved(
+                evicted: Boolean,
+                key: Int?,
+                oldValue: Bitmap?,
+                newValue: Bitmap?
+            ) {
+                // Let GC handle bitmaps cleanly without recycling while bound
+            }
+        }
+
+        fun clearCache() {
+            cache.evictAll()
+        }
+
+        override fun getItemCount(): Int = renderer.pageCount
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageViewHolder {
+            val itemBinding = ItemPdfPageBinding.inflate(
+                LayoutInflater.from(parent.context),
+                parent,
+                false
+            )
+            return PageViewHolder(itemBinding)
+        }
+
+        override fun onBindViewHolder(holder: PageViewHolder, position: Int) {
+            holder.bind(position)
+        }
+
+        inner class PageViewHolder(
+            private val itemBinding: ItemPdfPageBinding
+        ) : RecyclerView.ViewHolder(itemBinding.root) {
+
+            private var boundPosition = -1
+
+            fun bind(position: Int) {
+                boundPosition = position
+                itemBinding.tvPageLabel.text = "Page ${position + 1} of ${renderer.pageCount}"
+
+                val cached = cache.get(position)
+                if (cached != null && !cached.isRecycled) {
+                    itemBinding.ivPdfPage.setImageBitmap(cached)
+                    return
+                }
+
+                itemBinding.ivPdfPage.setImageBitmap(null)
+                lifecycleScope.launch {
+                    val bitmap = withContext(Dispatchers.IO) {
+                        renderPage(position)
+                    }
+                    if (bitmap != null && boundPosition == position) {
+                        cache.put(position, bitmap)
+                        itemBinding.ivPdfPage.setImageBitmap(bitmap)
+                    }
+                }
+            }
+
+            private suspend fun renderPage(pageIndex: Int): Bitmap? = renderMutex.withLock {
+                if (pageIndex < 0 || pageIndex >= renderer.pageCount) return@withLock null
+                return@withLock try {
+                    renderer.openPage(pageIndex).use { page ->
+                        val targetWidth = (resources.displayMetrics.widthPixels - 40).coerceAtLeast(720)
+                        val scale = (targetWidth.toFloat() / page.width).coerceAtLeast(1.5f).coerceAtMost(3.0f)
+                        val width = (page.width * scale).toInt()
+                        val height = (page.height * scale).toInt()
+                        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        bmp.eraseColor(Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        bmp
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+    }
+}

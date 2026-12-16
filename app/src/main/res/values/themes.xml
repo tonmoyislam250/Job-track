@@ -1,0 +1,14 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.JobWidget" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/cf_blue_primary</item>
+        <item name="colorPrimaryVariant">@color/cf_blue</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSecondary">@color/cf_orange</item>
+        <item name="colorSecondaryVariant">@color/cf_orange_dark</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="android:statusBarColor">@color/cf_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/cf_surface</item>
+        <item name="android:windowBackground">@color/cf_bg</item>
+    </style>
+</resources>

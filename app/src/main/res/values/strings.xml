@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">CF Govt Jobs</string>
+    <string name="widget_name">Current Month Deadlines</string>
+    <string name="widget_description">Cloudflare-themed widget listing all government job organizations and deadlines in the current month.</string>
+    <string name="search_hint">Search org, short name, or post…</string>
+    <string name="filter_all">All Orgs</string>
+    <string name="filter_this_month">This Month</string>
+    <string name="filter_urgent">Closing ≤5d</string>
+    <string name="pin_widget">Add Widget</string>
+    <string name="token_settings">API Token</string>
+    <string name="open_circular">Circular (PDF)</string>
+    <string name="apply_online">Apply Portal</string>
+    <string name="loading_vacancies">Fetching post vacancies…</string>
+    <string name="widget_empty">No deadlines found for this month.\nTap refresh to sync.</string>
+</resources>
