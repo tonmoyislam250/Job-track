@@ -84,11 +84,7 @@ object AppPreferences {
         return if (sector == JobSector.PRIVATE) {
             prefs.getLong(privateSyncKey(privateIndustryId), 0L)
         } else {
-            maxOf(
-                prefs.getLong(KEY_LAST_SYNC_MS, 0L),
-                prefs.getLong(KEY_LAST_BPSC_SYNC_MS, 0L),
-                prefs.getLong(KEY_LAST_BSCS_SYNC_MS, 0L)
-            )
+            GovtSource.entries.maxOf { getGovtSourceSyncMs(context, it) }
         }
     }
 
@@ -99,14 +95,14 @@ object AppPreferences {
 
     private fun govtSourceCacheFileName(source: GovtSource): String = when (source) {
         GovtSource.TELETALK -> CACHE_FILE_NAME
-        GovtSource.BPSC -> BPSC_CACHE_FILE_NAME
-        GovtSource.BSCS -> BSCS_CACHE_FILE_NAME
+        else -> "cached_${source.name.lowercase()}_orgs_v1.json"
     }
 
     private fun govtSourceSyncKey(source: GovtSource): String = when (source) {
         GovtSource.TELETALK -> KEY_LAST_SYNC_MS
         GovtSource.BPSC -> KEY_LAST_BPSC_SYNC_MS
         GovtSource.BSCS -> KEY_LAST_BSCS_SYNC_MS
+        else -> "last_${source.name.lowercase()}_sync_ms"
     }
 
     fun saveGovtSourceOrgs(
@@ -260,9 +256,7 @@ object AppPreferences {
                 defaultGovtSource = GovtSource.TELETALK
             )
         }
-        return loadGovtSourceOrgs(context, GovtSource.TELETALK) +
-            loadGovtSourceOrgs(context, GovtSource.BPSC) +
-            loadGovtSourceOrgs(context, GovtSource.BSCS)
+        return GovtSource.entries.flatMap { loadGovtSourceOrgs(context, it) }
     }
 
     private fun readOrgsFromFile(

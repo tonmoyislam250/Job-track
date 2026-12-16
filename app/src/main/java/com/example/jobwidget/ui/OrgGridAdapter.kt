@@ -81,10 +81,10 @@ class OrgGridAdapter(
             val postCount = org.posts.size
             binding.tvPostCount.text = if (postCount == 1) "1 post" else "$postCount posts"
 
-            val isPublishedNoticeOnly = org.govtSource == GovtSource.BPSC && org.deadlineDateIso == null
+            val isPublishedNoticeOnly = org.sector == JobSector.GOVT && org.deadlineDateIso == null
             if (isPublishedNoticeOnly) {
                 binding.tvDeadlineDate.text = DeadlineUtils.formatShortDate(org.jobCreatedAt)
-                binding.tvDaysBadge.text = "Notice"
+                binding.tvDaysBadge.text = if (org.jobCreatedAt.isNullOrBlank()) "Circular" else "Notice"
                 binding.ivStatusCloud.visibility = View.GONE
                 binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_blue))
             } else {

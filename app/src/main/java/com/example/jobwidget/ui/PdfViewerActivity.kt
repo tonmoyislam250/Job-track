@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -90,7 +91,7 @@ class PdfViewerActivity : AppCompatActivity() {
         binding.rvPdfPages.layoutManager = layoutManager
         binding.rvPdfPages.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                val total = pdfRenderer?.pageCount ?: 0
+                val total = pageAdapter?.itemCount ?: 0
                 if (total <= 0) return
                 val pos = layoutManager.findFirstVisibleItemPosition().coerceAtLeast(0)
                 binding.tvPageIndicator.text = "${pos + 1} / $total"
@@ -136,8 +137,9 @@ class PdfViewerActivity : AppCompatActivity() {
     }
 
     private fun buildFileName(pdfUrl: String, orgShort: String): String {
-        val rawName = Uri.parse(pdfUrl).lastPathSegment?.takeIf { it.endsWith(".pdf", true) }
-            ?: "circular.pdf"
+        val rawSeg = Uri.parse(pdfUrl).lastPathSegment?.trim().orEmpty()
+        val ext = listOf(".pdf", ".png", ".jpg", ".jpeg").firstOrNull { rawSeg.endsWith(it, true) }
+        val rawName = if (ext != null) rawSeg else "circular.pdf"
         val cleanOrg = orgShort.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "DOC" }
         val shortHash = (pdfUrl.hashCode().toLong() and 0x7fffffffL) % 100_000L
         return "${cleanOrg}_${shortHash}_$rawName"
@@ -183,12 +185,21 @@ class PdfViewerActivity : AppCompatActivity() {
         }
     }
 
+    private fun mimeTypeForFile(file: File): String {
+        val lower = file.name.lowercase()
+        return when {
+            lower.endsWith(".png") -> "image/png"
+            lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
+            else -> "application/pdf"
+        }
+    }
+
     private fun saveCopyToDownloads(sourceFile: File, fileName: String): String {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                    put(MediaStore.Downloads.MIME_TYPE, mimeTypeForFile(sourceFile))
                     put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/CFGovtJobs")
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
@@ -217,6 +228,25 @@ class PdfViewerActivity : AppCompatActivity() {
     }
 
     private fun openRenderer(file: File, statusLabel: String) {
+        val isImage = file.name.endsWith(".png", true) ||
+            file.name.endsWith(".jpg", true) ||
+            file.name.endsWith(".jpeg", true)
+        if (isImage) {
+            val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+            if (bmp == null) {
+                showError("Could not decode circular image.")
+                return
+            }
+            currentPdfFile = file
+            binding.progressPdf.visibility = View.GONE
+            binding.tvDownloadStatus.text = statusLabel
+            binding.tvPageIndicator.text = "1 / 1"
+            binding.fabSharePdf.visibility = View.VISIBLE
+            val adapter = PdfPagesAdapter(renderer = null, singleImage = bmp)
+            pageAdapter = adapter
+            binding.rvPdfPages.adapter = adapter
+            return
+        }
         try {
             val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             val renderer = PdfRenderer(pfd)
@@ -230,7 +260,7 @@ class PdfViewerActivity : AppCompatActivity() {
             binding.tvPageIndicator.text = if (count > 0) "1 / $count" else "0 / 0"
             binding.fabSharePdf.visibility = View.VISIBLE
 
-            val adapter = PdfPagesAdapter(renderer)
+            val adapter = PdfPagesAdapter(renderer = renderer, singleImage = null)
             pageAdapter = adapter
             binding.rvPdfPages.adapter = adapter
         } catch (e: Exception) {
@@ -247,7 +277,7 @@ class PdfViewerActivity : AppCompatActivity() {
         try {
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "application/pdf"
+                type = mimeTypeForFile(file)
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_SUBJECT, currentTitle)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -279,7 +309,8 @@ class PdfViewerActivity : AppCompatActivity() {
     }
 
     private inner class PdfPagesAdapter(
-        private val renderer: PdfRenderer
+        private val renderer: PdfRenderer?,
+        private val singleImage: Bitmap?
     ) : RecyclerView.Adapter<PdfPagesAdapter.PageViewHolder>() {
 
         private val cache = object : LruCache<Int, Bitmap>(4) {
@@ -297,7 +328,7 @@ class PdfViewerActivity : AppCompatActivity() {
             cache.evictAll()
         }
 
-        override fun getItemCount(): Int = renderer.pageCount
+        override fun getItemCount(): Int = if (singleImage != null) 1 else (renderer?.pageCount ?: 0)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageViewHolder {
             val itemBinding = ItemPdfPageBinding.inflate(
@@ -320,7 +351,13 @@ class PdfViewerActivity : AppCompatActivity() {
 
             fun bind(position: Int) {
                 boundPosition = position
-                itemBinding.tvPageLabel.text = "Page ${position + 1} of ${renderer.pageCount}"
+                if (singleImage != null) {
+                    itemBinding.tvPageLabel.text = "Circular"
+                    itemBinding.ivPdfPage.setImageBitmap(singleImage)
+                    return
+                }
+                val activeRenderer = renderer ?: return
+                itemBinding.tvPageLabel.text = "Page ${position + 1} of ${activeRenderer.pageCount}"
 
                 val cached = cache.get(position)
                 if (cached != null && !cached.isRecycled) {
@@ -331,7 +368,7 @@ class PdfViewerActivity : AppCompatActivity() {
                 itemBinding.ivPdfPage.setImageBitmap(null)
                 lifecycleScope.launch {
                     val bitmap = withContext(Dispatchers.IO) {
-                        renderPage(position)
+                        renderPage(activeRenderer, position)
                     }
                     if (bitmap != null && boundPosition == position) {
                         cache.put(position, bitmap)
@@ -340,10 +377,10 @@ class PdfViewerActivity : AppCompatActivity() {
                 }
             }
 
-            private suspend fun renderPage(pageIndex: Int): Bitmap? = renderMutex.withLock {
-                if (pageIndex < 0 || pageIndex >= renderer.pageCount) return@withLock null
+            private suspend fun renderPage(activeRenderer: PdfRenderer, pageIndex: Int): Bitmap? = renderMutex.withLock {
+                if (pageIndex < 0 || pageIndex >= activeRenderer.pageCount) return@withLock null
                 return@withLock try {
-                    renderer.openPage(pageIndex).use { page ->
+                    activeRenderer.openPage(pageIndex).use { page ->
                         val screenWidth = (resources.displayMetrics.widthPixels - 40).coerceAtLeast(720)
                         // Render at ~2.2x display width (capped safely) so text stays crisp when zoomed in
                         val desiredWidth = (screenWidth * 2.2f).coerceAtMost(2400f)

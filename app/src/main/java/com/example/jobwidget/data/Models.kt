@@ -10,7 +10,7 @@ import java.util.Locale
 
 enum class JobSector { GOVT, PRIVATE }
 
-enum class GovtSource { TELETALK, BPSC, BSCS }
+enum class GovtSource { TELETALK, BPSC, BSCS, NTRCA, ARMY, NAVY, AIRFORCE }
 
 data class JobPost(
     val id: Int,

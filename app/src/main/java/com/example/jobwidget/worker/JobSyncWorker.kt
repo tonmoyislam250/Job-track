@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobRepository
 import java.util.concurrent.TimeUnit
 
@@ -21,9 +22,17 @@ class JobSyncWorker(
     override suspend fun doWork(): Result {
         val repo = JobRepository()
         val govtResult = repo.syncAllOrgs(applicationContext)
-        val bpscResult = repo.syncBpscCirculars(applicationContext)
+        val bpscResult = repo.syncGovtSource(applicationContext, GovtSource.BPSC)
+        val ntrcaResult = repo.syncGovtSource(applicationContext, GovtSource.NTRCA)
+        val armyResult = repo.syncGovtSource(applicationContext, GovtSource.ARMY)
+        val navyResult = repo.syncGovtSource(applicationContext, GovtSource.NAVY)
+        val airForceResult = repo.syncGovtSource(applicationContext, GovtSource.AIRFORCE)
         val privateResult = repo.syncPrivateCompanies(applicationContext)
-        return if (govtResult.isSuccess || bpscResult.isSuccess || privateResult.isSuccess) {
+        return if (
+            govtResult.isSuccess || bpscResult.isSuccess || ntrcaResult.isSuccess ||
+            armyResult.isSuccess || navyResult.isSuccess || airForceResult.isSuccess ||
+            privateResult.isSuccess
+        ) {
             Result.success()
         } else {
             Result.retry()

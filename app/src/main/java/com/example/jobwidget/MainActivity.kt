@@ -47,6 +47,7 @@ import com.example.jobwidget.updater.UpdateCheckResult
 import com.example.jobwidget.widget.JobDeadlineWidgetProvider
 import com.example.jobwidget.worker.JobSyncWorker
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -56,11 +57,15 @@ class MainActivity : AppCompatActivity() {
 
     private enum class FilterMode { ALL, THIS_MONTH, URGENT }
     private enum class NavTab { JOBS, SETTINGS }
-    private enum class GovtSourceFilter(val label: String) {
-        TELETALK("Teletalk AllJobs"),
-        BPSC("BPSC"),
-        BSCS("BB eRecruitment (BSCS)"),
-        ALL("All Govt Portals")
+    private enum class GovtSourceFilter(val label: String, val source: GovtSource?) {
+        TELETALK("Teletalk AllJobs", GovtSource.TELETALK),
+        BPSC("BPSC", GovtSource.BPSC),
+        NTRCA("NTRCA", GovtSource.NTRCA),
+        BSCS("BB eRecruitment (BSCS)", GovtSource.BSCS),
+        ARMY("Bangladesh Army", GovtSource.ARMY),
+        NAVY("Bangladesh Navy", GovtSource.NAVY),
+        AIRFORCE("Bangladesh Air Force", GovtSource.AIRFORCE),
+        ALL("All Govt Portals", null)
     }
 
     private lateinit var binding: ActivityMainBinding
@@ -424,11 +429,11 @@ class MainActivity : AppCompatActivity() {
         binding.rvOrgs.scrollToPosition(0)
         animateListTransition()
 
-        val needsAutoSync = when (source) {
-            GovtSourceFilter.TELETALK -> allOrgs.none { it.govtSource == GovtSource.TELETALK }
-            GovtSourceFilter.BPSC -> allOrgs.none { it.govtSource == GovtSource.BPSC }
-            GovtSourceFilter.ALL -> allOrgs.isEmpty()
-            GovtSourceFilter.BSCS -> false
+        val mappedSource = source.source
+        val needsAutoSync = when {
+            mappedSource == GovtSource.BSCS -> false
+            mappedSource != null -> allOrgs.none { it.govtSource == mappedSource }
+            else -> allOrgs.isEmpty()
         }
         if (needsAutoSync) {
             refreshFromApi(userInitiated = false)
@@ -516,29 +521,29 @@ class MainActivity : AppCompatActivity() {
             val result = if (targetSector == JobSector.PRIVATE) {
                 repository.syncPrivateCompanies(this@MainActivity, targetIndustryId)
             } else {
-                when (targetGovtSource) {
-                    GovtSourceFilter.TELETALK -> repository.syncAllOrgs(this@MainActivity)
-                    GovtSourceFilter.BPSC -> {
-                        repository.syncBpscCirculars(this@MainActivity).map {
-                            repository.getCachedOrgs(this@MainActivity, JobSector.GOVT)
-                        }
+                val singleSource = targetGovtSource.source
+                if (singleSource != null) {
+                    repository.syncGovtSource(this@MainActivity, singleSource).map {
+                        repository.getCachedOrgs(this@MainActivity, JobSector.GOVT)
                     }
-                    GovtSourceFilter.ALL -> {
-                        val tDeferred = async { repository.syncAllOrgs(this@MainActivity) }
-                        val bDeferred = async { repository.syncBpscCirculars(this@MainActivity) }
-                        val tRes = tDeferred.await()
-                        val bRes = bDeferred.await()
-                        if (tRes.isSuccess || bRes.isSuccess) {
-                            Result.success(repository.getCachedOrgs(this@MainActivity, JobSector.GOVT))
-                        } else {
-                            Result.failure(
-                                tRes.exceptionOrNull()
-                                    ?: bRes.exceptionOrNull()
-                                    ?: Exception("Network error")
-                            )
-                        }
+                } else {
+                    val autoSources = listOf(
+                        GovtSource.TELETALK,
+                        GovtSource.BPSC,
+                        GovtSource.NTRCA,
+                        GovtSource.ARMY,
+                        GovtSource.NAVY,
+                        GovtSource.AIRFORCE
+                    )
+                    val results = autoSources.map { s ->
+                        async { repository.syncGovtSource(this@MainActivity, s) }
+                    }.awaitAll()
+                    val firstError = results.firstOrNull { it.isFailure }?.exceptionOrNull()
+                    if (results.any { it.isSuccess }) {
+                        Result.success(repository.getCachedOrgs(this@MainActivity, JobSector.GOVT))
+                    } else {
+                        Result.failure(firstError ?: Exception("Network error"))
                     }
-                    GovtSourceFilter.BSCS -> Result.success(repository.getCachedOrgs(this@MainActivity, JobSector.GOVT))
                 }
             }
             if (targetSector != currentSector ||
@@ -572,7 +577,7 @@ class MainActivity : AppCompatActivity() {
             allOrgs
         }
         val monthOrgs = scopedOrgs.filter {
-            DeadlineUtils.isInCurrentMonth(it.deadlineDateIso ?: if (it.govtSource == GovtSource.BPSC) it.jobCreatedAt else null)
+            DeadlineUtils.isInCurrentMonth(it.deadlineDateIso ?: it.jobCreatedAt)
         }
         val urgentCount = scopedOrgs.count {
             val d = DeadlineUtils.daysRemaining(it.deadlineDateIso)
@@ -593,18 +598,15 @@ class MainActivity : AppCompatActivity() {
             when (govtSourceFilter) {
                 GovtSourceFilter.ALL -> "govt listings"
                 GovtSourceFilter.TELETALK -> "AllJobs orgs"
-                GovtSourceFilter.BPSC -> "BPSC circulars"
-                GovtSourceFilter.BSCS -> "BB BSCS circulars"
+                else -> "${govtSourceFilter.label} circulars"
             }
         }
         val loadingLabel = if (currentSector == JobSector.PRIVATE) {
             "Loading $industryName companies from Bdjobs…"
+        } else if (govtSourceFilter == GovtSourceFilter.BSCS) {
+            "BB eRecruitment (BSCS) — Tap banner above to open portal & import"
         } else {
-            when (govtSourceFilter) {
-                GovtSourceFilter.BPSC -> "Loading BPSC circulars from bpsc.gov.bd…"
-                GovtSourceFilter.BSCS -> "BB eRecruitment (BSCS) — Tap banner above to open portal & import"
-                else -> "Loading Govt jobs from Teletalk AllJobs & BPSC…"
-            }
+            "Loading ${govtSourceFilter.label}…"
         }
 
         updateGovtSourceUi()
@@ -618,12 +620,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun filterByGovtSource(orgs: List<GovtOrg>): List<GovtOrg> {
-        return when (govtSourceFilter) {
-            GovtSourceFilter.ALL -> orgs
-            GovtSourceFilter.TELETALK -> orgs.filter { it.govtSource == GovtSource.TELETALK }
-            GovtSourceFilter.BPSC -> orgs.filter { it.govtSource == GovtSource.BPSC }
-            GovtSourceFilter.BSCS -> orgs.filter { it.govtSource == GovtSource.BSCS }
-        }
+        val target = govtSourceFilter.source ?: return orgs
+        return orgs.filter { it.govtSource == target }
     }
 
     private fun applyFilters() {
@@ -637,8 +635,7 @@ class MainActivity : AppCompatActivity() {
                 when (filterMode) {
                     FilterMode.ALL -> true
                     FilterMode.THIS_MONTH -> {
-                        val effectiveIso = org.deadlineDateIso
-                            ?: if (org.govtSource == GovtSource.BPSC) org.jobCreatedAt else null
+                        val effectiveIso = org.deadlineDateIso ?: org.jobCreatedAt
                         DeadlineUtils.isInCurrentMonth(effectiveIso)
                     }
                     FilterMode.URGENT -> {
@@ -673,10 +670,10 @@ class MainActivity : AppCompatActivity() {
                 if (currentSector == JobSector.PRIVATE) {
                     "Fetching private companies from Bdjobs…"
                 } else {
-                    when (govtSourceFilter) {
-                        GovtSourceFilter.BPSC -> "Fetching BPSC circulars from bpsc.gov.bd…"
-                        GovtSourceFilter.BSCS -> "No BB eRecruitment (BSCS) circulars imported yet.\nTap the orange banner above to verify CAPTCHA and import."
-                        else -> "Fetching Govt jobs from Teletalk AllJobs & BPSC…"
+                    if (govtSourceFilter == GovtSourceFilter.BSCS) {
+                        "No BB eRecruitment (BSCS) circulars imported yet.\nTap the orange banner above to verify CAPTCHA and import."
+                    } else {
+                        "Fetching circulars from ${govtSourceFilter.label}…"
                     }
                 }
             } else {

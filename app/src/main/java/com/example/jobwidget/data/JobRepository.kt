@@ -7,6 +7,8 @@ import java.time.LocalDate
 class JobRepository(
     private val apiClient: TeletalkApiClient = TeletalkApiClient(),
     private val bpscApiClient: BpscApiClient = BpscApiClient(),
+    private val ntrcaApiClient: NtrcaApiClient = NtrcaApiClient(),
+    private val defenseApiClient: DefenseForcesApiClient = DefenseForcesApiClient(),
     private val privateApiClient: BdjobsPrivateApiClient = BdjobsPrivateApiClient()
 ) {
     fun getCachedOrgs(context: Context, sector: JobSector = JobSector.GOVT): List<GovtOrg> {
@@ -72,9 +74,24 @@ class JobRepository(
     }
 
     suspend fun syncBpscCirculars(context: Context): Result<List<GovtOrg>> {
+        return syncGovtSource(context, GovtSource.BPSC)
+    }
+
+    suspend fun syncGovtSource(context: Context, source: GovtSource): Result<List<GovtOrg>> {
+        if (source == GovtSource.TELETALK) return syncAllOrgs(context)
+        if (source == GovtSource.BSCS) {
+            return Result.success(AppPreferences.loadGovtSourceOrgs(context, GovtSource.BSCS))
+        }
         return try {
-            val circulars = bpscApiClient.fetchBpscCirculars()
-            AppPreferences.saveGovtSourceOrgs(context, GovtSource.BPSC, circulars)
+            val circulars = when (source) {
+                GovtSource.BPSC -> bpscApiClient.fetchBpscCirculars()
+                GovtSource.NTRCA -> ntrcaApiClient.fetchNtrcaCirculars()
+                GovtSource.ARMY -> defenseApiClient.fetchArmyCirculars()
+                GovtSource.NAVY -> defenseApiClient.fetchNavyCirculars()
+                GovtSource.AIRFORCE -> defenseApiClient.fetchAirForceCirculars()
+                GovtSource.TELETALK, GovtSource.BSCS -> emptyList()
+            }
+            AppPreferences.saveGovtSourceOrgs(context, source, circulars)
             JobDeadlineWidgetProvider.notifyDataChanged(context)
             Result.success(circulars)
         } catch (e: Exception) {

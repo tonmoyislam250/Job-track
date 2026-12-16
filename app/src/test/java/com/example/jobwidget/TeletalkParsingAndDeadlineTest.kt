@@ -4,12 +4,14 @@ import com.example.jobwidget.data.BdjobsIndustries
 import com.example.jobwidget.data.BdjobsPrivateApiClient
 import com.example.jobwidget.data.BpscApiClient
 import com.example.jobwidget.data.DeadlineUtils
+import com.example.jobwidget.data.DefenseForcesApiClient
 import com.example.jobwidget.data.GovtOrg
 import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobPost
 import com.example.jobwidget.data.JobRepository
 import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.data.JwtUtils
+import com.example.jobwidget.data.NtrcaApiClient
 import com.example.jobwidget.data.TeletalkApiClient
 import com.example.jobwidget.ui.BscsPortalActivity
 import com.example.jobwidget.updater.AppUpdateManager
@@ -467,5 +469,68 @@ class TeletalkParsingAndDeadlineTest {
         assertEquals("2026-12-28", BscsPortalActivity.extractDateIso("Last Date: 28 Dec 2026"))
         assertEquals("2026-12-31", BscsPortalActivity.extractDateIso("Deadline Dec 31, 2026"))
         assertEquals("2027-01-14", BscsPortalActivity.extractDateIso("14/01/2027"))
+    }
+
+    @Test
+    fun ntrcaArmyNavyAirForceParsers_extractCircularsAndMedia() {
+        val sampleNtrcaHtml = """
+            <table>
+              <tr class="table-tr">
+                <td class="table-td" data-column="id">১</td>
+                <!-- <td class="table-td">11/19/2026</td>-->
+                <td class="table-td" data-column="title">৮ম এনটিআরসিএ গণবিজ্ঞপ্তি ও নিয়োগ বিজ্ঞপ্তি ২০২৬</td>
+                <td class="table-td" data-column="files">
+                  <a class="table-td-icon" href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/a/b/V/o/office-ntrca/ntrca8.pdf">pdf</a>
+                </td>
+                <td class="table-td centered print-none"><a href="/pages/notices/ntrca8">দেখুন</a></td>
+              </tr>
+            </table>
+        """.trimIndent()
+        val ntrcaOrgs = NtrcaApiClient.parseNtrcaHtml(sampleNtrcaHtml)
+        assertEquals(1, ntrcaOrgs.size)
+        assertEquals(GovtSource.NTRCA, ntrcaOrgs[0].govtSource)
+        assertEquals("2026-11-19", ntrcaOrgs[0].jobCreatedAt)
+        assertTrue(ntrcaOrgs[0].id in 200_000_000..299_999_999)
+
+        val sampleArmyNews = """
+            <table>
+              <tr>
+                <td>1</td><td>18/11/2026</td>
+                <td><a href="https://join.army.mil.bd/home/page/news-view/ABC">৯৮তম বিএমএ দীর্ঘমেয়াদি কোর্স</a></td>
+                <td><a href="https://join.army.mil.bd/upl/doc/news/bma98.pdf">Download</a></td>
+              </tr>
+            </table>
+        """.trimIndent()
+        val armyOrgs = DefenseForcesApiClient.parseArmyHtml(sampleArmyNews)
+        assertEquals(1, armyOrgs.size)
+        assertEquals(GovtSource.ARMY, armyOrgs[0].govtSource)
+        assertEquals("2026-11-18", armyOrgs[0].jobCreatedAt)
+        assertEquals("https://join.army.mil.bd/upl/doc/news/bma98.pdf", armyOrgs[0].circularPdfUrl)
+        assertTrue(armyOrgs[0].id in 300_000_000..399_999_999)
+
+        val sampleNavyBatchJson = """
+            {"data":{"status":"200","data":{"officer":[{"candidate_type":"Officer Cadet","name":"OC-2027B","circular_start_date":"2026-11-20 00:00:00","circular_close_date":"2027-01-07 23:59:00","circular_pdf":"https://pub-a20.r2.dev/oc2027b.pdf"}]}}}
+        """.trimIndent()
+        val navyOrgs = DefenseForcesApiClient.parseNavyRunningBatchJson(sampleNavyBatchJson)
+        assertEquals(1, navyOrgs.size)
+        assertEquals(GovtSource.NAVY, navyOrgs[0].govtSource)
+        assertEquals("2027-01-07", navyOrgs[0].deadlineDateIso)
+        assertEquals("https://pub-a20.r2.dev/oc2027b.pdf", navyOrgs[0].circularPdfUrl)
+        assertTrue(navyOrgs[0].id in 400_000_000..499_999_999)
+
+        val sampleBafOfficer = """
+            <h2 class="section-title apply-title">** 96 BAFA Course **</h2>
+            <div class="mt-4"><img src="https://joinairforce.baf.mil.bd/job/96bafa.png" /></div>
+        """.trimIndent()
+        val bafOrgs = DefenseForcesApiClient.parseAirForcePageHtml(
+            sampleBafOfficer,
+            "https://joinairforce.baf.mil.bd/job-circular/officer",
+            "Officer"
+        )
+        assertEquals(1, bafOrgs.size)
+        assertEquals(GovtSource.AIRFORCE, bafOrgs[0].govtSource)
+        assertEquals("96 BAFA Course", bafOrgs[0].name)
+        assertEquals("https://joinairforce.baf.mil.bd/job/96bafa.png", bafOrgs[0].circularPdfUrl)
+        assertTrue(bafOrgs[0].id in 500_000_000..599_999_999)
     }
 }
