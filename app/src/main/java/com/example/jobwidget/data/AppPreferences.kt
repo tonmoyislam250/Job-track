@@ -15,7 +15,7 @@ object AppPreferences {
     private const val KEY_LAST_PRIVATE_SYNC_MS = "last_private_sync_ms"
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_PRIVATE_INDUSTRY_ID = "private_industry_id"
-    private const val KEY_GOVT_SOURCE_FILTER = "govt_source_filter"
+    private const val KEY_GOVT_SOURCE_FILTER = "govt_source_filter_v2"
     private const val KEY_WIDGET_SECTOR_PREFIX = "widget_sector_"
     private const val CACHE_FILE_NAME = "cached_orgs_v1.json"
     private const val BPSC_CACHE_FILE_NAME = "cached_bpsc_orgs_v1.json"
@@ -65,7 +65,7 @@ object AppPreferences {
 
     fun getGovtSourceFilter(context: Context): String {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_GOVT_SOURCE_FILTER, "ALL") ?: "ALL"
+            .getString(KEY_GOVT_SOURCE_FILTER, GovtSource.TELETALK.name) ?: GovtSource.TELETALK.name
     }
 
     fun setGovtSourceFilter(context: Context, filterName: String) {

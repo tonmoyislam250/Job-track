@@ -209,78 +209,37 @@
                         android:textSize="12.5sp" />
                 </LinearLayout>
 
-                <HorizontalScrollView
-                    android:id="@+id/hsvGovtSources"
+                <LinearLayout
+                    android:id="@+id/btnGovtSource"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="34dp"
                     android:layout_marginTop="8dp"
-                    android:scrollbars="none">
+                    android:background="@drawable/bg_cf_button_outline"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp">
 
-                    <LinearLayout
-                        android:layout_width="wrap_content"
+                    <TextView
+                        android:id="@+id/tvGovtSourceLabel"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal">
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
+                        android:text="Portal: Teletalk AllJobs"
+                        android:textColor="@color/cf_text_primary"
+                        android:textSize="12.5sp" />
 
-                        <TextView
-                            android:id="@+id/tabGovtAll"
-                            android:layout_width="wrap_content"
-                            android:layout_height="30dp"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_cf_pill_neutral"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:fontFamily="sans-serif-medium"
-                            android:gravity="center"
-                            android:paddingHorizontal="11dp"
-                            android:text="All Govt"
-                            android:textColor="@color/cf_text_primary"
-                            android:textSize="12sp" />
-
-                        <TextView
-                            android:id="@+id/tabGovtAllJobs"
-                            android:layout_width="wrap_content"
-                            android:layout_height="30dp"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_cf_button_outline"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:fontFamily="sans-serif-medium"
-                            android:gravity="center"
-                            android:paddingHorizontal="11dp"
-                            android:text="Teletalk AllJobs"
-                            android:textColor="@color/cf_text_secondary"
-                            android:textSize="12sp" />
-
-                        <TextView
-                            android:id="@+id/tabGovtBpsc"
-                            android:layout_width="wrap_content"
-                            android:layout_height="30dp"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_cf_button_outline"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:fontFamily="sans-serif-medium"
-                            android:gravity="center"
-                            android:paddingHorizontal="11dp"
-                            android:text="BPSC"
-                            android:textColor="@color/cf_text_secondary"
-                            android:textSize="12sp" />
-
-                        <TextView
-                            android:id="@+id/tabGovtBscs"
-                            android:layout_width="wrap_content"
-                            android:layout_height="30dp"
-                            android:background="@drawable/bg_cf_button_outline"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:fontFamily="sans-serif-medium"
-                            android:gravity="center"
-                            android:paddingHorizontal="11dp"
-                            android:text="BB eRecruitment (BSCS)"
-                            android:textColor="@color/cf_text_secondary"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-                </HorizontalScrollView>
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_marginStart="6dp"
+                        android:contentDescription="Choose govt portal"
+                        android:src="@drawable/ic_chevron_down" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/btnPrivateIndustry"
