@@ -1,5 +1,6 @@
 package com.example.jobwidget
 
+import com.example.jobwidget.data.BdjobsIndustries
 import com.example.jobwidget.data.BdjobsPrivateApiClient
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.GovtOrg
@@ -350,5 +351,63 @@ class TeletalkParsingAndDeadlineTest {
         assertTrue(primeParsed.responsibilities!!.contains("Order Confirmation"))
         assertTrue(primeParsed.requirements!!.contains("Higher Secondary"))
         assertTrue(primeParsed.requirements!!.contains("Only Female"))
+    }
+
+    @Test
+    fun bdjobsIndustries_andApiV1Parsing_supportAll28IndustriesAndStringSalary() {
+        assertEquals(28, BdjobsIndustries.ALL.size)
+        assertEquals(1, BdjobsIndustries.DEFAULT_INDUSTRY_ID)
+        assertEquals("Bank/ Non-Bank Fin. Institution", BdjobsIndustries.findById(1).name)
+        assertEquals("Others", BdjobsIndustries.findById(-10).name)
+        assertEquals("Bank/ Non-Bank Fin. Institution", BdjobsIndustries.findById(99999).name)
+        assertEquals(
+            "https://api.bdjobs.com/jobs/api/v1/JobSearch/GetJobSearch?industry=11&rpp=50&pg=2",
+            BdjobsPrivateApiClient.buildSearchUrl(industryId = 11, page = 2, pageSize = 50)
+        )
+
+        val apiV1Json = """
+            {
+              "message": "Success",
+              "statuscode": "1",
+              "premiumData": [
+                {
+                  "Jobid": "1567743",
+                  "jobTitle": "Application Security Engineer",
+                  "companyName": "Nagad Limited",
+                  "deadlineDB": "2026-12-26T00:00:00Z",
+                  "experience": "At least 5 years",
+                  "location": "Dhaka",
+                  "Vacancies": 1,
+                  "Salary": "--"
+                }
+              ],
+              "data": [
+                {
+                  "Jobid": "1568010",
+                  "jobTitle": "Treasury Officer",
+                  "companyName": "BRAC Saajan Exchange Limited (BSEL)",
+                  "deadlineDB": "2027-01-14T00:00:00Z",
+                  "experience": "NA",
+                  "location": "Merul Badda",
+                  "Vacancies": 1,
+                  "Salary": "Tk. 25000 - 30000 (Monthly)"
+                }
+              ],
+              "common": {
+                "totalpages": 3
+              }
+            }
+        """.trimIndent()
+
+        val (totalPages, orgs) = BdjobsPrivateApiClient.parsePrivateJobsPage(apiV1Json)
+        assertEquals(3, totalPages)
+        assertEquals(2, orgs.size)
+
+        val nagad = orgs.first { it.name == "Nagad Limited" }
+        assertEquals("Dhaka • At least 5 years", nagad.posts.first().metaSubtitle)
+
+        val bsel = orgs.first { it.name.startsWith("BRAC Saajan") }
+        assertEquals("Merul Badda • Tk. 25000 - 30000 (Monthly)", bsel.posts.first().metaSubtitle)
+        assertEquals(null, bsel.experienceText)
     }
 }

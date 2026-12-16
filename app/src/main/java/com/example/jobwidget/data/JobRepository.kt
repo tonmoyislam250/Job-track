@@ -16,10 +16,17 @@ class JobRepository(
         return AppPreferences.getLastSyncMs(context, sector)
     }
 
-    suspend fun syncPrivateCompanies(context: Context): Result<List<GovtOrg>> {
+    suspend fun syncPrivateCompanies(
+        context: Context,
+        industryId: Int = AppPreferences.getPrivateIndustryId(context)
+    ): Result<List<GovtOrg>> {
         return try {
-            val existingById = AppPreferences.loadCachedOrgs(context, JobSector.PRIVATE).associateBy { it.id }
-            val freshCompanies = privateApiClient.fetchPrivateCompanies()
+            val existingById = AppPreferences.loadCachedOrgs(
+                context,
+                JobSector.PRIVATE,
+                privateIndustryId = industryId
+            ).associateBy { it.id }
+            val freshCompanies = privateApiClient.fetchPrivateCompanies(industryId)
             val merged = freshCompanies.map { fresh ->
                 val old = existingById[fresh.id] ?: return@map fresh
                 val oldPostsById = old.posts.associateBy { it.id }
@@ -50,7 +57,12 @@ class JobRepository(
             }
 
             val enriched = privateApiClient.enrichCompaniesWithFirstJobDetails(merged)
-            AppPreferences.saveCachedOrgs(context, enriched, sector = JobSector.PRIVATE)
+            AppPreferences.saveCachedOrgs(
+                context,
+                enriched,
+                sector = JobSector.PRIVATE,
+                privateIndustryId = industryId
+            )
             JobDeadlineWidgetProvider.notifyDataChanged(context)
             Result.success(enriched)
         } catch (e: Exception) {

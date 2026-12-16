@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -27,11 +28,17 @@ class BdjobsPrivateApiClient(
 ) {
     companion object {
         private const val SEARCH_URL =
-            "https://gateway.bdjobs.com/recruitment-account-test/api/JobSearch/GetJobSearch"
+            "https://api.bdjobs.com/jobs/api/v1/JobSearch/GetJobSearch"
         private const val DETAILS_URL =
             "https://api.bdjobs.com/jobs/api/v1/JobSubsystem/jobDetails"
         private const val PAGE_SIZE = 50
         private const val MAX_PAGES = 4 // 200 latest active private sector jobs
+
+        internal fun buildSearchUrl(
+            industryId: Int = BdjobsIndustries.DEFAULT_INDUSTRY_ID,
+            page: Int = 1,
+            pageSize: Int = PAGE_SIZE
+        ): String = "$SEARCH_URL?industry=$industryId&rpp=$pageSize&pg=$page"
 
         fun defaultHttpClient(): OkHttpClient {
             return OkHttpClient.Builder()
@@ -43,56 +50,69 @@ class BdjobsPrivateApiClient(
 
         internal fun parsePrivateJobsPage(jsonString: String): Pair<Int, List<GovtOrg>> {
             val root = JSONObject(jsonString)
-            val data = root.optJSONArray("data") ?: return 0 to emptyList()
+            val premiumData = root.optJSONArray("premiumData")
+            val data = root.optJSONArray("data")
+            if (premiumData == null && data == null) return 0 to emptyList()
             val totalPages = root.optJSONObject("common")?.optInt("totalpages", 1) ?: 1
 
             val groupedByCompany = LinkedHashMap<String, MutableList<JobPost>>()
             val companyLogos = HashMap<String, String?>()
 
-            for (i in 0 until data.length()) {
-                val item = data.getJSONObject(i)
-                val jobId = item.optString("Jobid", "").trim().toIntOrNull() ?: continue
-                val jobTitle = item.optString("jobTitle", "Untitled Role").trim()
-                val companyName = item.optString("companyName", "Private Company").trim()
-                    .ifEmpty { "Private Company" }
+            fun collectJobs(array: JSONArray?) {
+                if (array == null) return
+                for (i in 0 until array.length()) {
+                    val item = array.getJSONObject(i)
+                    val jobId = item.optString("Jobid", "").trim().toIntOrNull() ?: continue
+                    val jobTitle = item.optString("jobTitle", "Untitled Role").trim()
+                    val companyName = item.optString("companyName", "Private Company").trim()
+                        .ifEmpty { "Private Company" }
 
-                val deadlineIso = item.optStringOrNull("deadlineDB")
-                val vacanciesInt = item.optInt("Vacancies", 0)
-                val vacancyStr = if (vacanciesInt > 0) vacanciesInt.toString() else null
-                val vacancyNotSpecific = vacanciesInt <= 0
+                    val deadlineIso = item.optStringOrNull("deadlineDB")
+                    val vacanciesInt = item.optInt("Vacancies", 0)
+                    val vacancyStr = if (vacanciesInt > 0) vacanciesInt.toString() else null
+                    val vacancyNotSpecific = vacanciesInt <= 0
 
-                val location = item.optStringOrNull("location")
-                val experience = item.optStringOrNull("experience")
-                val salaryText = formatSalary(item.optJSONObject("Salary"))
-                val subtitle = listOfNotNull(location, experience, salaryText)
-                    .joinToString(" • ")
-                    .ifBlank { null }
+                    val location = cleanField(item.optStringOrNull("location"))
+                    val experience = cleanField(item.optStringOrNull("experience"))
+                    val salaryObj = item.optJSONObject("Salary")
+                    val salaryText = if (salaryObj != null) {
+                        formatSalary(salaryObj)
+                    } else {
+                        cleanField(item.optStringOrNull("Salary"))
+                    }
+                    val subtitle = listOfNotNull(location, experience, salaryText)
+                        .joinToString(" • ")
+                        .ifBlank { null }
 
-                val detailsUrl = "https://bdjobs.com/h/details/$jobId"
-                val logoUrl = item.optStringOrNull("logoUrl")
-                if (!companyLogos.containsKey(companyName) && logoUrl != null) {
-                    companyLogos[companyName] = logoUrl
+                    val detailsUrl = "https://bdjobs.com/h/details/$jobId"
+                    val logoUrl = item.optStringOrNull("logoUrl")
+                    if (!companyLogos.containsKey(companyName) && logoUrl != null) {
+                        companyLogos[companyName] = logoUrl
+                    }
+
+                    val orgId = -abs(companyName.lowercase().hashCode()).let { if (it == 0) -1 else it }
+                    val post = JobPost(
+                        id = jobId,
+                        jobTitle = jobTitle,
+                        jobTitleBn = null,
+                        organizationId = orgId,
+                        vacancy = vacancyStr,
+                        vacancyNotSpecific = vacancyNotSpecific,
+                        deadlineDateIso = deadlineIso,
+                        advertisementFile = null,
+                        applicationSite = detailsUrl,
+                        detailsLoaded = false,
+                        metaSubtitle = subtitle,
+                        locationText = location,
+                        experienceText = experience
+                    )
+
+                    groupedByCompany.getOrPut(companyName) { mutableListOf() }.add(post)
                 }
-
-                val orgId = -abs(companyName.lowercase().hashCode()).let { if (it == 0) -1 else it }
-                val post = JobPost(
-                    id = jobId,
-                    jobTitle = jobTitle,
-                    jobTitleBn = null,
-                    organizationId = orgId,
-                    vacancy = vacancyStr,
-                    vacancyNotSpecific = vacancyNotSpecific,
-                    deadlineDateIso = deadlineIso,
-                    advertisementFile = null,
-                    applicationSite = detailsUrl,
-                    detailsLoaded = false,
-                    metaSubtitle = subtitle,
-                    locationText = location,
-                    experienceText = experience
-                )
-
-                groupedByCompany.getOrPut(companyName) { mutableListOf() }.add(post)
             }
+
+            collectJobs(premiumData)
+            collectJobs(data)
 
             val orgs = groupedByCompany.entries.map { (companyName, posts) ->
                 val orgId = posts.first().organizationId
@@ -232,12 +252,14 @@ class BdjobsPrivateApiClient(
         }
     }
 
-    suspend fun fetchPrivateCompanies(): List<GovtOrg> = withContext(Dispatchers.IO) {
+    suspend fun fetchPrivateCompanies(
+        industryId: Int = BdjobsIndustries.DEFAULT_INDUSTRY_ID
+    ): List<GovtOrg> = withContext(Dispatchers.IO) {
         val allPostsByCompany = LinkedHashMap<String, MutableList<JobPost>>()
         val companyMeta = HashMap<String, GovtOrg>()
 
         for (page in 1..MAX_PAGES) {
-            val url = "$SEARCH_URL?isPro=1&rpp=$PAGE_SIZE&pg=$page"
+            val url = buildSearchUrl(industryId = industryId, page = page, pageSize = PAGE_SIZE)
             val request = Request.Builder()
                 .url(url)
                 .get()

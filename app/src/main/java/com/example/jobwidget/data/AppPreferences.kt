@@ -12,9 +12,12 @@ object AppPreferences {
     private const val KEY_LAST_SYNC_MS = "last_sync_ms"
     private const val KEY_LAST_PRIVATE_SYNC_MS = "last_private_sync_ms"
     private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_PRIVATE_INDUSTRY_ID = "private_industry_id"
     private const val KEY_WIDGET_SECTOR_PREFIX = "widget_sector_"
     private const val CACHE_FILE_NAME = "cached_orgs_v1.json"
-    private const val PRIVATE_CACHE_FILE_NAME = "cached_private_orgs_v1.json"
+
+    private fun privateCacheFileName(industryId: Int): String = "cached_private_orgs_ind_${industryId}_v1.json"
+    private fun privateSyncKey(industryId: Int): String = "${KEY_LAST_PRIVATE_SYNC_MS}_ind_$industryId"
 
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
@@ -41,8 +44,26 @@ object AppPreferences {
         saveToken(context, DEFAULT_BEARER_TOKEN)
     }
 
-    fun getLastSyncMs(context: Context, sector: JobSector = JobSector.GOVT): Long {
-        val key = if (sector == JobSector.PRIVATE) KEY_LAST_PRIVATE_SYNC_MS else KEY_LAST_SYNC_MS
+    fun getPrivateIndustryId(context: Context): Int {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_PRIVATE_INDUSTRY_ID, BdjobsIndustries.DEFAULT_INDUSTRY_ID)
+        return BdjobsIndustries.findById(raw).id
+    }
+
+    fun setPrivateIndustryId(context: Context, industryId: Int) {
+        val resolved = BdjobsIndustries.findById(industryId).id
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_PRIVATE_INDUSTRY_ID, resolved)
+            .apply()
+    }
+
+    fun getLastSyncMs(
+        context: Context,
+        sector: JobSector = JobSector.GOVT,
+        privateIndustryId: Int = getPrivateIndustryId(context)
+    ): Long {
+        val key = if (sector == JobSector.PRIVATE) privateSyncKey(privateIndustryId) else KEY_LAST_SYNC_MS
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getLong(key, 0L)
     }
@@ -90,7 +111,8 @@ object AppPreferences {
         context: Context,
         orgs: List<GovtOrg>,
         syncTimeMs: Long = System.currentTimeMillis(),
-        sector: JobSector = JobSector.GOVT
+        sector: JobSector = JobSector.GOVT,
+        privateIndustryId: Int = getPrivateIndustryId(context)
     ) {
         val jsonArray = JSONArray()
         for (org in orgs) {
@@ -137,8 +159,8 @@ object AppPreferences {
             jsonArray.put(orgObj)
         }
 
-        val fileName = if (sector == JobSector.PRIVATE) PRIVATE_CACHE_FILE_NAME else CACHE_FILE_NAME
-        val syncKey = if (sector == JobSector.PRIVATE) KEY_LAST_PRIVATE_SYNC_MS else KEY_LAST_SYNC_MS
+        val fileName = if (sector == JobSector.PRIVATE) privateCacheFileName(privateIndustryId) else CACHE_FILE_NAME
+        val syncKey = if (sector == JobSector.PRIVATE) privateSyncKey(privateIndustryId) else KEY_LAST_SYNC_MS
         val cacheFile = File(context.filesDir, fileName)
         cacheFile.writeText(jsonArray.toString())
 
@@ -148,8 +170,12 @@ object AppPreferences {
             .apply()
     }
 
-    fun loadCachedOrgs(context: Context, sector: JobSector = JobSector.GOVT): List<GovtOrg> {
-        val fileName = if (sector == JobSector.PRIVATE) PRIVATE_CACHE_FILE_NAME else CACHE_FILE_NAME
+    fun loadCachedOrgs(
+        context: Context,
+        sector: JobSector = JobSector.GOVT,
+        privateIndustryId: Int = getPrivateIndustryId(context)
+    ): List<GovtOrg> {
+        val fileName = if (sector == JobSector.PRIVATE) privateCacheFileName(privateIndustryId) else CACHE_FILE_NAME
         val cacheFile = File(context.filesDir, fileName)
         if (!cacheFile.exists()) return emptyList()
         return try {

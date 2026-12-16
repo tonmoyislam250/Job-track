@@ -27,6 +27,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.jobwidget.data.AppPreferences
+import com.example.jobwidget.data.BdjobsIndustries
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.GovtOrg
 import com.example.jobwidget.data.JobRepository
@@ -61,6 +62,7 @@ class MainActivity : AppCompatActivity() {
     private var filterMode: FilterMode = FilterMode.ALL
     private var currentNavTab: NavTab = NavTab.JOBS
     private var currentSector: JobSector = JobSector.GOVT
+    private var currentIndustryId: Int = BdjobsIndustries.DEFAULT_INDUSTRY_ID
     private var searchQuery: String = ""
     private var pendingOrgIdToOpen: Int? = null
     private var pendingUpdateRelease: ReleaseInfo? = null
@@ -102,6 +104,7 @@ class MainActivity : AppCompatActivity() {
         EdgeToEdgeUtils.setup(this, binding.topHeaderBar, binding.bottomNavBar)
 
         AppUpdateManager.cleanupOldApks(this)
+        currentIndustryId = AppPreferences.getPrivateIndustryId(this)
 
         currentNavTab = if (savedInstanceState?.getString(STATE_NAV_TAB) == NavTab.SETTINGS.name) {
             NavTab.SETTINGS
@@ -230,13 +233,17 @@ class MainActivity : AppCompatActivity() {
         binding.tabAll.setOnClickListener { selectFilter(FilterMode.ALL) }
         binding.tabThisMonth.setOnClickListener { selectFilter(FilterMode.THIS_MONTH) }
         binding.tabUrgent.setOnClickListener { selectFilter(FilterMode.URGENT) }
+        binding.btnPrivateIndustry.setOnClickListener { showIndustryPickerDialog() }
+        binding.btnClearSearch.setOnClickListener { binding.etSearch.setText("") }
         updateFilterTabsUi()
 
         binding.etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
-                searchQuery = s?.toString().orEmpty().trim()
+                val raw = s?.toString().orEmpty()
+                binding.btnClearSearch.visibility = if (raw.isEmpty()) View.GONE else View.VISIBLE
+                searchQuery = raw.trim()
                 applyFilters()
             }
         })
@@ -352,11 +359,43 @@ class MainActivity : AppCompatActivity() {
         val isGovt = currentSector == JobSector.GOVT
         styleSectorPill(binding.btnSectorGovt, isGovt)
         styleSectorPill(binding.btnSectorPrivate, !isGovt)
+        binding.btnPrivateIndustry.visibility = if (isGovt) View.GONE else View.VISIBLE
+        binding.tvPrivateIndustryLabel.text =
+            "Industry: ${BdjobsIndustries.findById(currentIndustryId).name}"
         binding.etSearch.hint = if (isGovt) {
             getString(R.string.search_hint)
         } else {
             "Search private company, role, or location…"
         }
+    }
+
+    private fun showIndustryPickerDialog() {
+        val industries = BdjobsIndustries.ALL
+        val labels = industries.map { it.name }.toTypedArray()
+        val checkedIndex = industries.indexOfFirst { it.id == currentIndustryId }.coerceAtLeast(0)
+
+        AlertDialog.Builder(this)
+            .setTitle("Select Private Industry")
+            .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
+                val chosen = industries[which]
+                dialog.dismiss()
+                if (chosen.id != currentIndustryId) {
+                    currentIndustryId = chosen.id
+                    AppPreferences.setPrivateIndustryId(this, currentIndustryId)
+                    updateSectorButtonsUi()
+                    binding.tvErrorBanner.visibility = View.GONE
+                    allOrgs = repository.getCachedOrgs(this, JobSector.PRIVATE)
+                    updateUi()
+                    binding.rvOrgs.scrollToPosition(0)
+                    animateListTransition()
+                    JobDeadlineWidgetProvider.notifyDataChanged(this)
+                    if (allOrgs.isEmpty()) {
+                        refreshFromApi()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun styleSectorPill(button: TextView, selected: Boolean) {
@@ -373,16 +412,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshFromApi() {
         val targetSector = currentSector
+        val targetIndustryId = currentIndustryId
         binding.progressTop.visibility = View.VISIBLE
         binding.tvErrorBanner.visibility = View.GONE
 
         lifecycleScope.launch {
             val result = if (targetSector == JobSector.PRIVATE) {
-                repository.syncPrivateCompanies(this@MainActivity)
+                repository.syncPrivateCompanies(this@MainActivity, targetIndustryId)
             } else {
                 repository.syncAllOrgs(this@MainActivity)
             }
-            if (targetSector != currentSector) return@launch
+            if (targetSector != currentSector ||
+                (targetSector == JobSector.PRIVATE && targetIndustryId != currentIndustryId)
+            ) {
+                return@launch
+            }
 
             binding.progressTop.visibility = View.GONE
             binding.swipeRefresh.isRefreshing = false
@@ -416,9 +460,10 @@ class MainActivity : AppCompatActivity() {
             ""
         }
 
-        val unitLabel = if (currentSector == JobSector.PRIVATE) "private companies" else "govt orgs"
+        val industryName = BdjobsIndustries.findById(currentIndustryId).name
+        val unitLabel = if (currentSector == JobSector.PRIVATE) "companies ($industryName)" else "govt orgs"
         val loadingLabel = if (currentSector == JobSector.PRIVATE) {
-            "Loading private companies from Bdjobs…"
+            "Loading $industryName companies from Bdjobs…"
         } else {
             "Loading organizations from Teletalk…"
         }

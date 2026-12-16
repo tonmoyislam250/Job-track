@@ -274,7 +274,7 @@ class PdfViewerActivity : AppCompatActivity() {
         private val renderer: PdfRenderer
     ) : RecyclerView.Adapter<PdfPagesAdapter.PageViewHolder>() {
 
-        private val cache = object : LruCache<Int, Bitmap>(6) {
+        private val cache = object : LruCache<Int, Bitmap>(4) {
             override fun entryRemoved(
                 evicted: Boolean,
                 key: Int?,
@@ -336,10 +336,15 @@ class PdfViewerActivity : AppCompatActivity() {
                 if (pageIndex < 0 || pageIndex >= renderer.pageCount) return@withLock null
                 return@withLock try {
                     renderer.openPage(pageIndex).use { page ->
-                        val targetWidth = (resources.displayMetrics.widthPixels - 40).coerceAtLeast(720)
-                        val scale = (targetWidth.toFloat() / page.width).coerceAtLeast(1.5f).coerceAtMost(3.0f)
-                        val width = (page.width * scale).toInt()
-                        val height = (page.height * scale).toInt()
+                        val screenWidth = (resources.displayMetrics.widthPixels - 40).coerceAtLeast(720)
+                        // Render at ~2.2x display width (capped safely) so text stays crisp when zoomed in
+                        val desiredWidth = (screenWidth * 2.2f).coerceAtMost(2400f)
+                        val maxSideScale = 3200f / maxOf(page.width, page.height).coerceAtLeast(1)
+                        val scale = (desiredWidth / page.width)
+                            .coerceIn(1.8f, 3.6f)
+                            .coerceAtMost(maxSideScale)
+                        val width = (page.width * scale).toInt().coerceAtLeast(1)
+                        val height = (page.height * scale).toInt().coerceAtLeast(1)
                         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                         bmp.eraseColor(Color.WHITE)
                         page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
