@@ -276,4 +276,37 @@ class TeletalkParsingAndDeadlineTest {
         assertTrue(emptyStatus.isEmpty)
         assertFalse(emptyStatus.isExpired)
     }
+
+    @Test
+    fun bdjobsJobDetails_parsesAgeResponsibilitiesAndRequirements() {
+        val sampleDetailJson = """
+            {
+              "statuscode": "0",
+              "message": "Success",
+              "data": [
+                {
+                  "JobId": "1568297",
+                  "Age": "24 to 38 years",
+                  "JobLocation": "Dhaka",
+                  "experience": "<ul><li>1 to 5 years</li><li>Hotel, Resort</li></ul>",
+                  "JobDescription": "<ul><li>Manage branch operations.</li><li>Improve guest service.</li></ul>",
+                  "EducationRequirements": "<ul><li>BBA in Hospitality Management</li></ul>",
+                  "AdditionJobRequirements": "<ul><li>Fluent in English &amp; Bangla.</li></ul>",
+                  "SkillsRequired": "Hospitality Management, Team Leadership"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = BdjobsPrivateApiClient.parseJobDetailJson(sampleDetailJson)
+        assertNotNull(parsed)
+        assertEquals("24 to 38 years", parsed!!.age)
+        assertEquals("Dhaka", parsed.location)
+        assertEquals("1 to 5 years", parsed.experience)
+        assertTrue(parsed.responsibilities!!.contains("• Manage branch operations."))
+        assertTrue(parsed.responsibilities!!.contains("• Improve guest service."))
+        assertTrue(parsed.requirements!!.contains("Education"))
+        assertTrue(parsed.requirements!!.contains("Fluent in English & Bangla."))
+        assertTrue(parsed.requirements!!.contains("Hospitality Management, Team Leadership"))
+    }
 }

@@ -18,10 +18,39 @@ class JobRepository(
 
     suspend fun syncPrivateCompanies(context: Context): Result<List<GovtOrg>> {
         return try {
-            val companies = privateApiClient.fetchPrivateCompanies()
-            AppPreferences.saveCachedOrgs(context, companies, sector = JobSector.PRIVATE)
+            val existingById = AppPreferences.loadCachedOrgs(context, JobSector.PRIVATE).associateBy { it.id }
+            val freshCompanies = privateApiClient.fetchPrivateCompanies()
+            val merged = freshCompanies.map { fresh ->
+                val old = existingById[fresh.id] ?: return@map fresh
+                val oldPostsById = old.posts.associateBy { it.id }
+                val mergedPosts = fresh.posts.map { fp ->
+                    val op = oldPostsById[fp.id]
+                    if (op != null && op.detailsLoaded) {
+                        fp.copy(
+                            detailsLoaded = true,
+                            ageText = op.ageText ?: fp.ageText,
+                            locationText = op.locationText ?: fp.locationText,
+                            experienceText = op.experienceText ?: fp.experienceText,
+                            responsibilitiesText = op.responsibilitiesText,
+                            requirementsText = op.requirementsText
+                        )
+                    } else {
+                        fp
+                    }
+                }
+                val first = mergedPosts.firstOrNull()
+                fresh.copy(
+                    posts = mergedPosts,
+                    ageText = first?.ageText ?: old.ageText,
+                    locationText = first?.locationText ?: old.locationText,
+                    experienceText = first?.experienceText ?: old.experienceText
+                )
+            }
+
+            val enriched = privateApiClient.enrichCompaniesWithFirstJobDetails(merged)
+            AppPreferences.saveCachedOrgs(context, enriched, sector = JobSector.PRIVATE)
             JobDeadlineWidgetProvider.notifyDataChanged(context)
-            Result.success(companies)
+            Result.success(enriched)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -75,13 +104,22 @@ class JobRepository(
         context: Context,
         org: GovtOrg
     ): GovtOrg {
-        val token = AppPreferences.getToken(context)
-        val updatedOrg = apiClient.enrichAllPostsForOrg(org, token)
+        val updatedOrg = if (org.sector == JobSector.PRIVATE) {
+            privateApiClient.enrichAllPostsForCompany(org)
+        } else {
+            val token = AppPreferences.getToken(context)
+            apiClient.enrichAllPostsForOrg(org, token)
+        }
 
-        val current = AppPreferences.loadCachedOrgs(context)
+        val current = AppPreferences.loadCachedOrgs(context, org.sector)
         if (current.isNotEmpty()) {
             val updatedList = current.map { if (it.id == updatedOrg.id) updatedOrg else it }
-            AppPreferences.saveCachedOrgs(context, updatedList, AppPreferences.getLastSyncMs(context))
+            AppPreferences.saveCachedOrgs(
+                context,
+                updatedList,
+                AppPreferences.getLastSyncMs(context, org.sector),
+                org.sector
+            )
         }
         return updatedOrg
     }

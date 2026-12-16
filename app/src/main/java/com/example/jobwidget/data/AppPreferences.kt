@@ -106,6 +106,9 @@ object AppPreferences {
                 putOpt("advertisementFile", org.advertisementFile)
                 putOpt("applicationSite", org.applicationSite)
                 put("sector", org.sector.name)
+                putOpt("ageText", org.ageText)
+                putOpt("locationText", org.locationText)
+                putOpt("experienceText", org.experienceText)
                 val postsArr = JSONArray()
                 for (post in org.posts) {
                     postsArr.put(JSONObject().apply {
@@ -122,6 +125,11 @@ object AppPreferences {
                         if (post.maxAge != null) put("maxAge", post.maxAge)
                         put("detailsLoaded", post.detailsLoaded)
                         putOpt("metaSubtitle", post.metaSubtitle)
+                        putOpt("ageText", post.ageText)
+                        putOpt("locationText", post.locationText)
+                        putOpt("experienceText", post.experienceText)
+                        putOpt("responsibilitiesText", post.responsibilitiesText)
+                        putOpt("requirementsText", post.requirementsText)
                     })
                 }
                 put("posts", postsArr)
@@ -167,7 +175,12 @@ object AppPreferences {
                             minAge = if (p.has("minAge") && !p.isNull("minAge")) p.getInt("minAge") else null,
                             maxAge = if (p.has("maxAge") && !p.isNull("maxAge")) p.getInt("maxAge") else null,
                             detailsLoaded = p.optBoolean("detailsLoaded", false),
-                            metaSubtitle = p.optStringOrNull("metaSubtitle")
+                            metaSubtitle = p.optStringOrNull("metaSubtitle"),
+                            ageText = p.optStringOrNull("ageText"),
+                            locationText = p.optStringOrNull("locationText"),
+                            experienceText = p.optStringOrNull("experienceText"),
+                            responsibilitiesText = p.optStringOrNull("responsibilitiesText"),
+                            requirementsText = p.optStringOrNull("requirementsText")
                         )
                     )
                 }
@@ -187,7 +200,10 @@ object AppPreferences {
                         deadlineDateIso = obj.optStringOrNull("deadlineDateIso"),
                         advertisementFile = obj.optStringOrNull("advertisementFile"),
                         applicationSite = obj.optStringOrNull("applicationSite"),
-                        sector = parsedSector
+                        sector = parsedSector,
+                        ageText = obj.optStringOrNull("ageText"),
+                        locationText = obj.optStringOrNull("locationText"),
+                        experienceText = obj.optStringOrNull("experienceText")
                     )
                 )
             }

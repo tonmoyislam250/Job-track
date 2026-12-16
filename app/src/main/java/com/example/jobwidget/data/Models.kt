@@ -23,7 +23,12 @@ data class JobPost(
     val minAge: Int? = null,
     val maxAge: Int? = null,
     val detailsLoaded: Boolean = false,
-    val metaSubtitle: String? = null
+    val metaSubtitle: String? = null,
+    val ageText: String? = null,
+    val locationText: String? = null,
+    val experienceText: String? = null,
+    val responsibilitiesText: String? = null,
+    val requirementsText: String? = null
 ) {
     fun displayVacancy(): String {
         if (vacancyNotSpecific) return "Not specific"
@@ -44,7 +49,10 @@ data class GovtOrg(
     val deadlineDateIso: String? = null,
     val advertisementFile: String? = null,
     val applicationSite: String? = null,
-    val sector: JobSector = JobSector.GOVT
+    val sector: JobSector = JobSector.GOVT,
+    val ageText: String? = null,
+    val locationText: String? = null,
+    val experienceText: String? = null
 ) {
     val firstJobId: Int?
         get() = posts.firstOrNull()?.id

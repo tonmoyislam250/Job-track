@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -290,9 +291,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun selectFilter(mode: FilterMode) {
+        if (filterMode == mode) return
         filterMode = mode
         updateFilterTabsUi()
         applyFilters()
+        binding.rvOrgs.scrollToPosition(0)
+        animateListTransition()
+    }
+
+    private fun animateListTransition() {
+        binding.rvOrgs.animate().cancel()
+        val shift = 10f * resources.displayMetrics.density
+        binding.rvOrgs.alpha = 0f
+        binding.rvOrgs.translationY = shift
+        binding.rvOrgs.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(200L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
     }
 
     private fun updateFilterTabsUi() {
@@ -324,6 +341,8 @@ class MainActivity : AppCompatActivity() {
         binding.tvErrorBanner.visibility = View.GONE
         allOrgs = repository.getCachedOrgs(this, currentSector)
         updateUi()
+        binding.rvOrgs.scrollToPosition(0)
+        animateListTransition()
         if (allOrgs.isEmpty()) {
             refreshFromApi()
         }
@@ -476,6 +495,7 @@ class MainActivity : AppCompatActivity() {
         val sheet = OrgDetailBottomSheet.newInstance(orgId, currentSector)
         sheet.onOrgUpdated = { updated ->
             allOrgs = allOrgs.map { if (it.id == updated.id) updated else it }
+            applyFilters()
         }
         sheet.show(supportFragmentManager, "OrgDetailBottomSheet")
     }

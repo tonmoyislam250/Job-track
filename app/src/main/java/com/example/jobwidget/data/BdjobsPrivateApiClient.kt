@@ -1,6 +1,11 @@
 package com.example.jobwidget.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -9,12 +14,22 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
+data class BdjobsJobDetailData(
+    val age: String?,
+    val location: String?,
+    val experience: String?,
+    val responsibilities: String?,
+    val requirements: String?
+)
+
 class BdjobsPrivateApiClient(
     private val client: OkHttpClient = defaultHttpClient()
 ) {
     companion object {
         private const val SEARCH_URL =
             "https://gateway.bdjobs.com/recruitment-account-test/api/JobSearch/GetJobSearch"
+        private const val DETAILS_URL =
+            "https://api.bdjobs.com/jobs/api/v1/JobSubsystem/jobDetails"
         private const val PAGE_SIZE = 50
         private const val MAX_PAGES = 4 // 200 latest active private sector jobs
 
@@ -70,8 +85,10 @@ class BdjobsPrivateApiClient(
                     deadlineDateIso = deadlineIso,
                     advertisementFile = null,
                     applicationSite = detailsUrl,
-                    detailsLoaded = true,
-                    metaSubtitle = subtitle
+                    detailsLoaded = false,
+                    metaSubtitle = subtitle,
+                    locationText = location,
+                    experienceText = experience
                 )
 
                 groupedByCompany.getOrPut(companyName) { mutableListOf() }.add(post)
@@ -82,7 +99,7 @@ class BdjobsPrivateApiClient(
                 val earliestDeadline = posts
                     .mapNotNull { it.deadlineDateIso }
                     .minByOrNull { DeadlineUtils.parseDeadlineLocalDate(it)?.toEpochDay() ?: Long.MAX_VALUE }
-                val firstUrl = posts.firstOrNull()?.applicationSite
+                val first = posts.firstOrNull()
 
                 GovtOrg(
                     id = orgId,
@@ -90,16 +107,112 @@ class BdjobsPrivateApiClient(
                     nameBn = null,
                     shortName = "PVT",
                     logoPath = companyLogos[companyName],
-                    website = firstUrl,
+                    website = first?.applicationSite,
                     posts = posts,
                     deadlineDateIso = earliestDeadline,
                     advertisementFile = null,
-                    applicationSite = firstUrl,
-                    sector = JobSector.PRIVATE
+                    applicationSite = first?.applicationSite,
+                    sector = JobSector.PRIVATE,
+                    locationText = first?.locationText,
+                    experienceText = first?.experienceText
                 )
             }
 
             return totalPages to orgs
+        }
+
+        internal fun parseJobDetailJson(jsonString: String): BdjobsJobDetailData? {
+            if (jsonString.isBlank()) return null
+            return try {
+                val root = JSONObject(jsonString)
+                val dataArr = root.optJSONArray("data") ?: return null
+                if (dataArr.length() == 0) return null
+                val d = dataArr.getJSONObject(0)
+
+                val age = cleanField(d.optStringOrNull("Age"))
+                val location = cleanField(d.optStringOrNull("JobLocation"))
+                val rawExp = htmlToBullets(d.optStringOrNull("experience"))
+                val experienceSummary = rawExp?.lineSequence()
+                    ?.map { it.removePrefix("• ").trim() }
+                    ?.firstOrNull { it.isNotEmpty() }
+
+                val responsibilities = htmlToBullets(d.optStringOrNull("JobDescription"))
+
+                val edu = htmlToBullets(d.optStringOrNull("EducationRequirements"))
+                val additional = htmlToBullets(d.optStringOrNull("AdditionJobRequirements"))
+                val skills = cleanField(d.optStringOrNull("SkillsRequired"))
+
+                val reqSections = buildList {
+                    if (!edu.isNullOrBlank()) add("Education\n$edu")
+                    if (!rawExp.isNullOrBlank()) add("Experience\n$rawExp")
+                    if (!additional.isNullOrBlank()) add("Additional Requirements\n$additional")
+                    if (!skills.isNullOrBlank()) add("Skills\n• $skills")
+                }
+                val requirements = reqSections.joinToString("\n\n").ifBlank { null }
+
+                BdjobsJobDetailData(
+                    age = age,
+                    location = location,
+                    experience = experienceSummary,
+                    responsibilities = responsibilities,
+                    requirements = requirements
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        internal fun htmlToBullets(rawHtml: String?): String? {
+            val clean = rawHtml?.trim().orEmpty()
+            if (clean.isEmpty() || clean.equals("null", ignoreCase = true)) return null
+
+            var text = clean
+                .replace(Regex("(?i)<li[^>]*>"), "\n• ")
+                .replace(Regex("(?i)</li>"), "")
+                .replace(Regex("(?i)<br\\s*/?>"), "\n")
+                .replace(Regex("(?i)</p>|</div>"), "\n")
+                .replace(Regex("<[^>]+>"), "")
+
+            text = decodeHtmlEntities(text)
+
+            val lines = text.lineSequence()
+                .map { it.replace(Regex("[ \\t\\xA0]+"), " ").trim() }
+                .filter { it.isNotEmpty() && it != "•" }
+                .map { line ->
+                    if (line.startsWith("•")) {
+                        "• " + line.removePrefix("•").trim()
+                    } else {
+                        line
+                    }
+                }
+                .toList()
+
+            return lines.joinToString("\n").ifBlank { null }
+        }
+
+        private fun decodeHtmlEntities(input: String): String {
+            return input
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&apos;", "'")
+                .replace("&nbsp;", " ")
+                .replace("&#x27;", "'")
+        }
+
+        private fun cleanField(raw: String?): String? {
+            val v = raw?.trim().orEmpty()
+            if (v.isEmpty() ||
+                v.equals("null", ignoreCase = true) ||
+                v.equals("na", ignoreCase = true) ||
+                v.equals("n/a", ignoreCase = true) ||
+                v == "--"
+            ) {
+                return null
+            }
+            return v
         }
 
         private fun formatSalary(salaryObj: JSONObject?): String? {
@@ -157,11 +270,110 @@ class BdjobsPrivateApiClient(
             val earliestDeadline = uniquePosts
                 .mapNotNull { it.deadlineDateIso }
                 .minByOrNull { DeadlineUtils.parseDeadlineLocalDate(it)?.toEpochDay() ?: Long.MAX_VALUE }
+            val first = uniquePosts.firstOrNull()
             base.copy(
                 posts = uniquePosts,
                 deadlineDateIso = earliestDeadline ?: base.deadlineDateIso,
-                applicationSite = uniquePosts.firstOrNull()?.applicationSite ?: base.applicationSite
+                applicationSite = first?.applicationSite ?: base.applicationSite,
+                locationText = first?.locationText ?: base.locationText,
+                experienceText = first?.experienceText ?: base.experienceText
             )
         }
+    }
+
+    suspend fun fetchPrivateJobDetails(jobId: Int): BdjobsJobDetailData? = withContext(Dispatchers.IO) {
+        val urls = listOf(
+            "$DETAILS_URL?jobId=$jobId",
+            "$DETAILS_URL?jobId=$jobId&ln=1"
+        )
+        for (url in urls) {
+            try {
+                val request = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("Accept", "application/json")
+                    .header("User-Agent", "JobTrackingApp/1.0")
+                    .build()
+                val parsed = client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) null
+                    else parseJobDetailJson(response.body?.string().orEmpty())
+                }
+                if (parsed != null) return@withContext parsed
+            } catch (_: Exception) {
+            }
+        }
+        null
+    }
+
+    suspend fun enrichCompaniesWithFirstJobDetails(
+        orgs: List<GovtOrg>,
+        maxToEnrich: Int = 80,
+        concurrency: Int = 10
+    ): List<GovtOrg> = coroutineScope {
+        val sorted = JobRepository.sortByDaysLeftAscending(orgs)
+        val semaphore = Semaphore(concurrency)
+        sorted.mapIndexed { index, org ->
+            if (index >= maxToEnrich) {
+                async { org }
+            } else {
+                async(Dispatchers.IO) {
+                    val firstPost = org.posts.firstOrNull() ?: return@async org
+                    if (firstPost.detailsLoaded) return@async org
+                    val details = semaphore.withPermit {
+                        fetchPrivateJobDetails(firstPost.id)
+                    } ?: return@async org
+
+                    val updatedFirst = applyDetailsToPost(firstPost, details)
+                    val updatedPosts = org.posts.map { if (it.id == firstPost.id) updatedFirst else it }
+                    org.copy(
+                        posts = updatedPosts,
+                        ageText = updatedFirst.ageText ?: org.ageText,
+                        locationText = updatedFirst.locationText ?: org.locationText,
+                        experienceText = updatedFirst.experienceText ?: org.experienceText
+                    )
+                }
+            }
+        }.awaitAll()
+    }
+
+    suspend fun enrichAllPostsForCompany(
+        org: GovtOrg,
+        concurrency: Int = 6
+    ): GovtOrg = coroutineScope {
+        val semaphore = Semaphore(concurrency)
+        val updatedPosts = org.posts.map { post ->
+            if (post.detailsLoaded) {
+                async { post }
+            } else {
+                async(Dispatchers.IO) {
+                    val details = semaphore.withPermit {
+                        fetchPrivateJobDetails(post.id)
+                    } ?: return@async post.copy(detailsLoaded = true)
+                    applyDetailsToPost(post, details)
+                }
+            }
+        }.awaitAll()
+
+        val first = updatedPosts.firstOrNull()
+        org.copy(
+            posts = updatedPosts,
+            ageText = first?.ageText ?: org.ageText,
+            locationText = first?.locationText ?: org.locationText,
+            experienceText = first?.experienceText ?: org.experienceText
+        )
+    }
+
+    private fun applyDetailsToPost(post: JobPost, details: BdjobsJobDetailData): JobPost {
+        val loc = details.location ?: post.locationText
+        val exp = details.experience ?: post.experienceText
+        val age = details.age ?: post.ageText
+        return post.copy(
+            detailsLoaded = true,
+            ageText = age,
+            locationText = loc,
+            experienceText = exp,
+            responsibilitiesText = details.responsibilities,
+            requirementsText = details.requirements
+        )
     }
 }

@@ -1,5 +1,9 @@
 package com.example.jobwidget.ui
 
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -10,6 +14,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.jobwidget.R
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.GovtOrg
+import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.databinding.ItemOrgBoxBinding
 
 class OrgGridAdapter(
@@ -38,7 +43,39 @@ class OrgGridAdapter(
         fun bind(org: GovtOrg) {
             val ctx = binding.root.context
             binding.tvShortName.text = org.displayShortName
-            binding.tvOrgName.text = org.name
+
+            if (org.sector == JobSector.PRIVATE) {
+                val metaParts = listOfNotNull(
+                    org.ageText?.let { if (it.contains("age", true)) it else "Age $it" },
+                    org.locationText,
+                    org.experienceText
+                )
+                if (metaParts.isNotEmpty()) {
+                    val ssb = SpannableStringBuilder(org.name)
+                    val start = ssb.length
+                    ssb.append("  •  ").append(metaParts.joinToString(" • "))
+                    ssb.setSpan(
+                        ForegroundColorSpan(ContextCompat.getColor(ctx, R.color.cf_text_muted)),
+                        start,
+                        ssb.length,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    ssb.setSpan(
+                        RelativeSizeSpan(0.84f),
+                        start,
+                        ssb.length,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    binding.tvOrgName.maxLines = 3
+                    binding.tvOrgName.text = ssb
+                } else {
+                    binding.tvOrgName.maxLines = 2
+                    binding.tvOrgName.text = org.name
+                }
+            } else {
+                binding.tvOrgName.maxLines = 2
+                binding.tvOrgName.text = org.name
+            }
 
             val postCount = org.posts.size
             binding.tvPostCount.text = if (postCount == 1) "1 post" else "$postCount posts"

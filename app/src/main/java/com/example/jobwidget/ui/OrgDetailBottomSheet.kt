@@ -4,16 +4,23 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.jobwidget.R
 import com.example.jobwidget.data.AppPreferences
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.GovtOrg
@@ -27,12 +34,15 @@ import kotlinx.coroutines.launch
 
 class OrgDetailBottomSheet : BottomSheetDialogFragment() {
 
+    private enum class DetailTab { POSTS, RESPONSIBILITIES, REQUIREMENTS }
+
     private var _binding: BottomSheetOrgDetailBinding? = null
     private val binding get() = _binding!!
 
     private val repository = JobRepository()
     private lateinit var postAdapter: PostVacancyAdapter
     private var currentOrg: GovtOrg? = null
+    private var activeTab: DetailTab = DetailTab.POSTS
 
     var onOrgUpdated: ((GovtOrg) -> Unit)? = null
 
@@ -98,17 +108,33 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
         binding.rvPosts.layoutManager = LinearLayoutManager(requireContext())
         binding.rvPosts.adapter = postAdapter
 
-        val baseBottom = binding.rvPosts.paddingBottom
-        ViewCompat.setOnApplyWindowInsetsListener(binding.rvPosts) { v, insets ->
+        val basePostsBottom = binding.rvPosts.paddingBottom
+        val baseScrollBottom = binding.scrollDetailSection.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val bottomInset = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
-            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, baseBottom + bottomInset)
+            binding.rvPosts.setPadding(
+                binding.rvPosts.paddingLeft,
+                binding.rvPosts.paddingTop,
+                binding.rvPosts.paddingRight,
+                basePostsBottom + bottomInset
+            )
+            binding.scrollDetailSection.setPadding(
+                binding.scrollDetailSection.paddingLeft,
+                binding.scrollDetailSection.paddingTop,
+                binding.scrollDetailSection.paddingRight,
+                baseScrollBottom + bottomInset
+            )
             insets
         }
 
+        binding.tvPostsHeader.setOnClickListener { selectTab(DetailTab.POSTS) }
+        binding.tabDetailResponsibilities.setOnClickListener { selectTab(DetailTab.RESPONSIBILITIES) }
+        binding.tabDetailRequirements.setOnClickListener { selectTab(DetailTab.REQUIREMENTS) }
+
         renderOrg(org)
 
-        val needsVacancyFetch = org.posts.any { !it.detailsLoaded }
-        if (needsVacancyFetch) {
+        val needsDetailsFetch = org.posts.any { !it.detailsLoaded }
+        if (needsDetailsFetch) {
             binding.progressPosts.visibility = View.VISIBLE
             viewLifecycleOwner.lifecycleScope.launch {
                 val updated = repository.loadAllPostVacanciesForOrg(requireContext(), org)
@@ -130,12 +156,22 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
             true
         }
 
-        val bn = org.nameBn?.trim().orEmpty()
-        if (bn.isNotEmpty()) {
+        val subtitle = if (org.sector == JobSector.PRIVATE) {
+            listOfNotNull(
+                org.ageText?.let { if (it.contains("age", true)) it else "Age $it" },
+                org.locationText,
+                org.experienceText
+            ).joinToString(" • ")
+        } else {
+            org.nameBn?.trim().orEmpty()
+        }
+
+        if (subtitle.isNotEmpty()) {
             binding.tvDetailOrgNameBn.visibility = View.VISIBLE
-            binding.tvDetailOrgNameBn.text = bn
+            binding.tvDetailOrgNameBn.text = subtitle
             binding.tvDetailOrgNameBn.setOnLongClickListener {
-                copyToClipboard("Org name (BN)", bn)
+                val label = if (org.sector == JobSector.PRIVATE) "Job info" else "Org name (BN)"
+                copyToClipboard(label, subtitle)
                 true
             }
         } else {
@@ -147,8 +183,32 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
         val badge = DeadlineUtils.formatDaysLeftBadge(org.deadlineDateIso)
         binding.tvDetailDeadline.text = "Deadline: $fullDate • $badge"
 
-        binding.tvPostsHeader.text = "POSTS & VACANCIES (${org.posts.size})"
+        val hasResponsibilities = org.posts.any { !it.responsibilitiesText.isNullOrBlank() }
+        val hasRequirements = org.posts.any { !it.requirementsText.isNullOrBlank() }
+        val hasExtraTabs = hasResponsibilities || hasRequirements
+
+        binding.tvPostsHeader.text = if (hasExtraTabs) {
+            "Posts & Vacancies (${org.posts.size})"
+        } else {
+            "POSTS & VACANCIES (${org.posts.size})"
+        }
         postAdapter.submitList(org.posts)
+
+        if (hasExtraTabs) {
+            binding.tabDetailResponsibilities.visibility = if (hasResponsibilities) View.VISIBLE else View.GONE
+            binding.tabDetailRequirements.visibility = if (hasRequirements) View.VISIBLE else View.GONE
+
+            if (activeTab == DetailTab.RESPONSIBILITIES && !hasResponsibilities) {
+                activeTab = DetailTab.POSTS
+            } else if (activeTab == DetailTab.REQUIREMENTS && !hasRequirements) {
+                activeTab = DetailTab.POSTS
+            }
+        } else {
+            binding.tabDetailResponsibilities.visibility = View.GONE
+            binding.tabDetailRequirements.visibility = View.GONE
+            activeTab = DetailTab.POSTS
+        }
+        renderActiveTab(hasExtraTabs)
 
         val pdfUrl = org.circularPdfUrl
         if (org.sector == JobSector.PRIVATE && pdfUrl == null) {
@@ -181,6 +241,98 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
             } else {
                 false
             }
+        }
+    }
+
+    private fun selectTab(tab: DetailTab) {
+        if (activeTab == tab) return
+        val org = currentOrg ?: return
+        val hasExtraTabs = org.posts.any {
+            !it.responsibilitiesText.isNullOrBlank() || !it.requirementsText.isNullOrBlank()
+        }
+        if (!hasExtraTabs && tab != DetailTab.POSTS) return
+        activeTab = tab
+        renderActiveTab(hasExtraTabs, animate = true)
+    }
+
+    private fun renderActiveTab(hasExtraTabs: Boolean, animate: Boolean = false) {
+        val ctx = context ?: return
+        if (hasExtraTabs) {
+            styleTab(binding.tvPostsHeader, activeTab == DetailTab.POSTS)
+            styleTab(binding.tabDetailResponsibilities, activeTab == DetailTab.RESPONSIBILITIES)
+            styleTab(binding.tabDetailRequirements, activeTab == DetailTab.REQUIREMENTS)
+        } else {
+            binding.tvPostsHeader.background = null
+            binding.tvPostsHeader.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_secondary))
+            binding.tvPostsHeader.setTypeface(null, Typeface.BOLD)
+        }
+
+        val org = currentOrg ?: return
+        val targetView: View = when (activeTab) {
+            DetailTab.POSTS -> {
+                binding.rvPosts.visibility = View.VISIBLE
+                binding.scrollDetailSection.visibility = View.GONE
+                binding.rvPosts
+            }
+            DetailTab.RESPONSIBILITIES -> {
+                binding.rvPosts.visibility = View.GONE
+                binding.scrollDetailSection.visibility = View.VISIBLE
+                binding.tvDetailSectionBody.text = buildSectionText(org.posts) { it.responsibilitiesText }
+                binding.scrollDetailSection.scrollTo(0, 0)
+                binding.scrollDetailSection
+            }
+            DetailTab.REQUIREMENTS -> {
+                binding.rvPosts.visibility = View.GONE
+                binding.scrollDetailSection.visibility = View.VISIBLE
+                binding.tvDetailSectionBody.text = buildSectionText(org.posts) { it.requirementsText }
+                binding.scrollDetailSection.scrollTo(0, 0)
+                binding.scrollDetailSection
+            }
+        }
+        if (animate) {
+            targetView.alpha = 0f
+            targetView.animate().alpha(1f).setDuration(160L).start()
+        }
+    }
+
+    private fun buildSectionText(
+        posts: List<com.example.jobwidget.data.JobPost>,
+        selector: (com.example.jobwidget.data.JobPost) -> String?
+    ): CharSequence {
+        val entries = posts.mapNotNull { post ->
+            val content = selector(post)?.trim().orEmpty()
+            if (content.isEmpty()) null else post.jobTitle to content
+        }
+        if (entries.isEmpty()) return "Not specified."
+
+        val ssb = SpannableStringBuilder()
+        entries.forEachIndexed { idx, (title, body) ->
+            if (idx > 0) ssb.append("\n\n")
+            if (entries.size > 1) {
+                val start = ssb.length
+                ssb.append(title).append("\n")
+                ssb.setSpan(
+                    StyleSpan(Typeface.BOLD),
+                    start,
+                    start + title.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            ssb.append(body)
+        }
+        return ssb
+    }
+
+    private fun styleTab(tab: TextView, selected: Boolean) {
+        val ctx = context ?: return
+        if (selected) {
+            tab.setBackgroundResource(R.drawable.bg_cf_pill_neutral)
+            tab.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_primary))
+            tab.setTypeface(null, Typeface.BOLD)
+        } else {
+            tab.setBackgroundResource(R.drawable.bg_cf_button_outline)
+            tab.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_secondary))
+            tab.setTypeface(null, Typeface.NORMAL)
         }
     }
 
