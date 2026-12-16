@@ -15,6 +15,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.LruCache
 import android.webkit.CookieManager
+import android.webkit.WebSettings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -112,12 +113,17 @@ class PdfViewerActivity : AppCompatActivity() {
                     val fileName = buildFileName(pdfUrl, orgShort)
                     val cacheDir = File(filesDir, "circulars").apply { mkdirs() }
                     val cachedFile = File(cacheDir, fileName)
+                    val marker = File(cacheDir, "$fileName.exported")
+
+                    if (cachedFile.exists() && (cachedFile.length() == 0L || !hasValidMediaHeader(cachedFile))) {
+                        cachedFile.delete()
+                        marker.delete()
+                    }
 
                     if (!cachedFile.exists() || cachedFile.length() == 0L) {
                         downloadFile(pdfUrl, cachedFile)
                     }
 
-                    val marker = File(cacheDir, "$fileName.exported")
                     val exportedLabel = if (!marker.exists()) {
                         val savedDesc = saveCopyToDownloads(cachedFile, fileName)
                         marker.writeText(savedDesc)
@@ -131,7 +137,7 @@ class PdfViewerActivity : AppCompatActivity() {
 
                 openRenderer(localFile, downloadLocationText)
             } catch (e: Exception) {
-                showError("Failed to open PDF: ${e.message ?: "Network error"}")
+                showError("Failed to open PDF: ${e.message ?: "Network error"}", pdfUrl)
             }
         }
     }
@@ -152,15 +158,21 @@ class PdfViewerActivity : AppCompatActivity() {
             .readTimeout(60, TimeUnit.SECONDS)
             .build()
 
+        val userAgent = runCatching { WebSettings.getDefaultUserAgent(this) }
+            .getOrDefault("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+
         val reqBuilder = Request.Builder()
             .url(pdfUrl)
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) GovtJobWidget/1.0")
+            .header("User-Agent", userAgent)
 
         if (pdfUrl.contains("teletalk.com.bd", ignoreCase = true)) {
             val token = AppPreferences.getToken(this).trim()
             if (token.isNotEmpty()) {
                 reqBuilder.header("Authorization", "Bearer $token")
             }
+        }
+        if (pdfUrl.contains("bb.org.bd", ignoreCase = true)) {
+            reqBuilder.header("Referer", BscsPortalActivity.PORTAL_URL)
         }
         val cookies = runCatching { CookieManager.getInstance().getCookie(pdfUrl) }.getOrNull()
         if (!cookies.isNullOrBlank()) {
@@ -178,12 +190,40 @@ class PdfViewerActivity : AppCompatActivity() {
                     input.copyTo(output)
                 }
             }
+            if (!hasValidMediaHeader(tempFile)) {
+                tempFile.delete()
+                destFile.delete()
+                throw IOException("Portal verification or HTML response instead of PDF")
+            }
             if (!tempFile.renameTo(destFile)) {
                 tempFile.copyTo(destFile, overwrite = true)
                 tempFile.delete()
             }
         }
     }
+
+    private fun detectMediaKind(file: File): String {
+        if (!file.exists() || file.length() < 4) return "invalid"
+        val head = ByteArray(12)
+        val n = runCatching { file.inputStream().use { it.read(head) } }.getOrDefault(0)
+        if (n < 4) return "invalid"
+        if (head[0] == '%'.code.toByte() && head[1] == 'P'.code.toByte() &&
+            head[2] == 'D'.code.toByte() && head[3] == 'F'.code.toByte()
+        ) {
+            return "pdf"
+        }
+        if (head[0] == 0x89.toByte() && head[1] == 0x50.toByte() &&
+            head[2] == 0x4E.toByte() && head[3] == 0x47.toByte()
+        ) {
+            return "image"
+        }
+        if (head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() && head[2] == 0xFF.toByte()) {
+            return "image"
+        }
+        return "invalid"
+    }
+
+    private fun hasValidMediaHeader(file: File): Boolean = detectMediaKind(file) != "invalid"
 
     private fun mimeTypeForFile(file: File): String {
         val lower = file.name.lowercase()
@@ -228,9 +268,12 @@ class PdfViewerActivity : AppCompatActivity() {
     }
 
     private fun openRenderer(file: File, statusLabel: String) {
-        val isImage = file.name.endsWith(".png", true) ||
-            file.name.endsWith(".jpg", true) ||
-            file.name.endsWith(".jpeg", true)
+        val kind = detectMediaKind(file)
+        val isImage = kind == "image" || (kind == "invalid" && (
+            file.name.endsWith(".png", true) ||
+                file.name.endsWith(".jpg", true) ||
+                file.name.endsWith(".jpeg", true)
+            ))
         if (isImage) {
             val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
             if (bmp == null) {
@@ -288,11 +331,27 @@ class PdfViewerActivity : AppCompatActivity() {
         }
     }
 
-    private fun showError(msg: String) {
+    private fun showError(msg: String, fallbackUrl: String? = null) {
         binding.progressPdf.visibility = View.GONE
         binding.tvDownloadStatus.text = "Error"
         binding.tvPdfError.visibility = View.VISIBLE
-        binding.tvPdfError.text = msg
+        val isBb = fallbackUrl?.contains("bb.org.bd", ignoreCase = true) == true
+        if (isBb && fallbackUrl != null) {
+            binding.tvPdfError.text =
+                "Bangladesh Bank PDF requires portal verification.\n\nTap here to open & verify in BB Portal"
+            binding.tvPdfError.setOnClickListener {
+                startActivity(
+                    BscsPortalActivity.createIntent(
+                        context = this,
+                        url = fallbackUrl,
+                        allowDirectPdfInWebView = true
+                    )
+                )
+            }
+        } else {
+            binding.tvPdfError.text = msg
+            binding.tvPdfError.setOnClickListener(null)
+        }
     }
 
     override fun onDestroy() {

@@ -456,14 +456,16 @@ class TeletalkParsingAndDeadlineTest {
         assertEquals("2026-12-13", bpscOrgs[1].jobCreatedAt)
 
         val bscsDomJson = """
-            "[{\"title\":\"Officer (Cash) - Combined 8 Banks\",\"rowText\":\"Officer (Cash) Last Date 31-12-2026\",\"pdfUrl\":\"https://erecruitment.bb.org.bd/onlineapp/circular_cash.pdf\",\"detailUrl\":\"https://erecruitment.bb.org.bd/onlineapp/joblist.php\"}]"
+            "[{\"title\":\"Assistant Director of Bangladesh Bank\",\"rowText\":\"31-12-2026\",\"requirements\":\"Four year Honors/Masters degree with minimum CGPA 3.00\",\"pdfUrl\":\"https://erecruitment.bb.org.bd/onlineapp/circular_ad.pdf\",\"detailUrl\":\"https://erecruitment.bb.org.bd/onlineapp/joblist.php\"}]"
         """.trimIndent()
         val bscsOrgs = BscsPortalActivity.parseBscsDomJson(bscsDomJson)
         assertEquals(1, bscsOrgs.size)
         assertEquals(GovtSource.BSCS, bscsOrgs[0].govtSource)
         assertEquals("BB BSCS", bscsOrgs[0].shortName)
+        assertEquals("Assistant Director of Bangladesh Bank", bscsOrgs[0].name)
+        assertEquals("Four year Honors/Masters degree with minimum CGPA 3.00", bscsOrgs[0].posts.first().requirementsText)
         assertEquals("2026-12-31", bscsOrgs[0].deadlineDateIso)
-        assertEquals("https://erecruitment.bb.org.bd/onlineapp/circular_cash.pdf", bscsOrgs[0].circularPdfUrl)
+        assertEquals("https://erecruitment.bb.org.bd/onlineapp/circular_ad.pdf", bscsOrgs[0].circularPdfUrl)
         assertTrue(bscsOrgs[0].id in 100_000_000..199_999_999)
 
         assertEquals("2026-12-28", BscsPortalActivity.extractDateIso("Last Date: 28 Dec 2026"))

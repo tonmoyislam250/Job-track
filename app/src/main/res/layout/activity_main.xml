@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/drawerLayout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/cf_bg">
+
+<LinearLayout
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/cf_bg"
@@ -15,23 +21,33 @@
         android:gravity="center_vertical"
         android:minHeight="56dp"
         android:orientation="horizontal"
-        android:paddingHorizontal="14dp"
+        android:paddingHorizontal="12dp"
         android:paddingVertical="10dp">
 
+        <ImageButton
+            android:id="@+id/btnMenu"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="4dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Open navigation sidebar"
+            android:padding="7dp"
+            android:src="@drawable/ic_menu" />
+
         <ImageView
-            android:layout_width="26dp"
-            android:layout_height="26dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:contentDescription="@string/app_name"
             android:src="@drawable/ic_cf_cloud" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:fontFamily="sans-serif-medium"
             android:text="Job tracking"
             android:textColor="@color/cf_text_primary"
-            android:textSize="15.5sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <!-- Govt / Private Sector Toggle beside title -->
@@ -113,19 +129,18 @@
             android:layout_height="match_parent"
             android:orientation="vertical">
 
-            <!-- Clean Search & Filter Bar -->
+            <!-- Compact Search Bar (Portals, Industries & Filters moved to Left Sidebar) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@color/cf_surface"
                 android:orientation="vertical"
                 android:paddingHorizontal="14dp"
-                android:paddingTop="12dp"
-                android:paddingBottom="10dp">
+                android:paddingVertical="8dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="36dp"
                     android:background="@drawable/bg_cf_search"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
@@ -157,122 +172,6 @@
                         android:src="@drawable/ic_close"
                         android:visibility="gone" />
                 </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/tabAll"
-                        android:layout_width="wrap_content"
-                        android:layout_height="32dp"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_cf_pill_neutral"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:fontFamily="sans-serif-medium"
-                        android:gravity="center"
-                        android:paddingHorizontal="12dp"
-                        android:text="All Orgs"
-                        android:textColor="@color/cf_text_primary"
-                        android:textSize="12.5sp" />
-
-                    <TextView
-                        android:id="@+id/tabThisMonth"
-                        android:layout_width="wrap_content"
-                        android:layout_height="32dp"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_cf_button_outline"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:fontFamily="sans-serif-medium"
-                        android:gravity="center"
-                        android:paddingHorizontal="12dp"
-                        android:text="This Month"
-                        android:textColor="@color/cf_text_secondary"
-                        android:textSize="12.5sp" />
-
-                    <TextView
-                        android:id="@+id/tabUrgent"
-                        android:layout_width="wrap_content"
-                        android:layout_height="32dp"
-                        android:background="@drawable/bg_cf_button_outline"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:fontFamily="sans-serif-medium"
-                        android:gravity="center"
-                        android:paddingHorizontal="12dp"
-                        android:text="Closing ≤5d"
-                        android:textColor="@color/cf_text_secondary"
-                        android:textSize="12.5sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/btnGovtSource"
-                    android:layout_width="match_parent"
-                    android:layout_height="34dp"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_cf_button_outline"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="12dp">
-
-                    <TextView
-                        android:id="@+id/tvGovtSourceLabel"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:fontFamily="sans-serif-medium"
-                        android:maxLines="1"
-                        android:text="Portal: Teletalk AllJobs"
-                        android:textColor="@color/cf_text_primary"
-                        android:textSize="12.5sp" />
-
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_marginStart="6dp"
-                        android:contentDescription="Choose govt portal"
-                        android:src="@drawable/ic_chevron_down" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/btnPrivateIndustry"
-                    android:layout_width="match_parent"
-                    android:layout_height="34dp"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_cf_button_outline"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="12dp"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:id="@+id/tvPrivateIndustryLabel"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:fontFamily="sans-serif-medium"
-                        android:maxLines="1"
-                        android:text="Industry: Bank/ Non-Bank Fin. Institution"
-                        android:textColor="@color/cf_text_primary"
-                        android:textSize="12.5sp" />
-
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_marginStart="6dp"
-                        android:contentDescription="Choose industry"
-                        android:src="@drawable/ic_chevron_down" />
-                </LinearLayout>
             </LinearLayout>
 
             <View
@@ -285,11 +184,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@color/cf_bg_subtle"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
                 android:paddingHorizontal="14dp"
-                android:paddingVertical="8dp"
+                android:paddingVertical="7dp"
                 android:text="Loading organizations from Teletalk…"
                 android:textColor="@color/cf_text_secondary"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
 
             <View
                 android:layout_width="match_parent"
@@ -750,3 +652,181 @@
     </LinearLayout>
 
 </LinearLayout>
+
+    <!-- Cloudflare-style Left Navigation Sidebar Drawer -->
+    <LinearLayout
+        android:id="@+id/leftSidebarDrawer"
+        android:layout_width="270dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:background="@color/cf_surface"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/sidebarHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="52dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="10dp">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:contentDescription="@string/app_name"
+                    android:src="@drawable/ic_cf_cloud" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="Portals &amp; Filters"
+                    android:textColor="@color/cf_text_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <ImageButton
+                    android:id="@+id/btnCloseSidebar"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Close sidebar"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_close" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/cf_border" />
+
+            <ScrollView
+                android:id="@+id/sidebarScroll"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:overScrollMode="never">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="10dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="24dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="DEADLINE FILTER"
+                        android:textColor="@color/cf_text_muted"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/navFilterAll"
+                        android:layout_width="match_parent"
+                        android:layout_height="36dp"
+                        android:layout_marginBottom="2dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:paddingHorizontal="10dp"
+                        android:text="All Orgs"
+                        android:textColor="@color/cf_text_primary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/navFilterThisMonth"
+                        android:layout_width="match_parent"
+                        android:layout_height="36dp"
+                        android:layout_marginBottom="2dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:paddingHorizontal="10dp"
+                        android:text="This Month"
+                        android:textColor="@color/cf_text_secondary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/navFilterUrgent"
+                        android:layout_width="match_parent"
+                        android:layout_height="36dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:paddingHorizontal="10dp"
+                        android:text="Closing ≤5d"
+                        android:textColor="@color/cf_text_secondary"
+                        android:textSize="13sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="10dp"
+                        android:background="@color/cf_border" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="GOVT PORTALS"
+                        android:textColor="@color/cf_text_muted"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:id="@+id/sidebarGovtContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="10dp"
+                        android:background="@color/cf_border" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="PRIVATE INDUSTRIES (BDJOBS)"
+                        android:textColor="@color/cf_text_muted"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:id="@+id/sidebarPrivateContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+            </ScrollView>
+        </LinearLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/cf_border" />
+    </LinearLayout>
+
+</androidx.drawerlayout.widget.DrawerLayout>

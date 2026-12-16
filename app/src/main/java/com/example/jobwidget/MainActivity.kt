@@ -12,7 +12,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
+import android.text.TextUtils
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
@@ -20,10 +22,14 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.GravityCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.jobwidget.data.AppPreferences
@@ -81,6 +87,8 @@ class MainActivity : AppCompatActivity() {
     private var searchQuery: String = ""
     private var pendingOrgIdToOpen: Int? = null
     private var pendingUpdateRelease: ReleaseInfo? = null
+    private val sidebarGovtRows = mutableMapOf<GovtSourceFilter, TextView>()
+    private val sidebarPrivateRows = mutableMapOf<Int, TextView>()
 
     companion object {
         private const val STATE_NAV_TAB = "state_nav_tab"
@@ -159,9 +167,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupRecyclerView()
+        setupSidebar()
         setupControls()
         selectNavTab(currentNavTab)
         updateSectorButtonsUi()
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (binding.drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    binding.drawerLayout.closeDrawer(GravityCompat.START)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
 
         JobSyncWorker.schedulePeriodic(this)
 
@@ -258,12 +278,22 @@ class MainActivity : AppCompatActivity() {
         updateThemeControlsUi()
         updateTokenStatusUi()
 
-        binding.tabAll.setOnClickListener { selectFilter(FilterMode.ALL) }
-        binding.tabThisMonth.setOnClickListener { selectFilter(FilterMode.THIS_MONTH) }
-        binding.tabUrgent.setOnClickListener { selectFilter(FilterMode.URGENT) }
-        binding.btnGovtSource.setOnClickListener { showGovtSourcePickerDialog() }
+        binding.navFilterAll.setOnClickListener {
+            selectFilter(FilterMode.ALL)
+            binding.drawerLayout.closeDrawer(GravityCompat.START)
+        }
+        binding.navFilterThisMonth.setOnClickListener {
+            selectFilter(FilterMode.THIS_MONTH)
+            binding.drawerLayout.closeDrawer(GravityCompat.START)
+        }
+        binding.navFilterUrgent.setOnClickListener {
+            selectFilter(FilterMode.URGENT)
+            binding.drawerLayout.closeDrawer(GravityCompat.START)
+        }
+        binding.btnMenu.setOnClickListener { binding.drawerLayout.openDrawer(GravityCompat.START) }
+        binding.btnCloseSidebar.setOnClickListener { binding.drawerLayout.closeDrawer(GravityCompat.START) }
+        binding.tvSummaryLine.setOnClickListener { binding.drawerLayout.openDrawer(GravityCompat.START) }
         binding.tvBscsPortalBanner.setOnClickListener { launchBscsPortal() }
-        binding.btnPrivateIndustry.setOnClickListener { showIndustryPickerDialog() }
         binding.btnClearSearch.setOnClickListener { binding.etSearch.setText("") }
         updateFilterTabsUi()
         updateGovtSourceUi()
@@ -350,10 +380,141 @@ class MainActivity : AppCompatActivity() {
             .start()
     }
 
+    private fun setupSidebar() {
+        val headerBaseLeft = binding.sidebarHeader.paddingLeft
+        val headerBaseTop = binding.sidebarHeader.paddingTop
+        val headerBaseRight = binding.sidebarHeader.paddingRight
+        val headerBaseBottom = binding.sidebarHeader.paddingBottom
+
+        val scrollBaseLeft = binding.sidebarScroll.paddingLeft
+        val scrollBaseTop = binding.sidebarScroll.paddingTop
+        val scrollBaseRight = binding.sidebarScroll.paddingRight
+        val scrollBaseBottom = binding.sidebarScroll.paddingBottom
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.leftSidebarDrawer) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            binding.sidebarHeader.setPadding(
+                headerBaseLeft + bars.left,
+                headerBaseTop + bars.top,
+                headerBaseRight,
+                headerBaseBottom
+            )
+            binding.sidebarScroll.setPadding(
+                scrollBaseLeft + bars.left,
+                scrollBaseTop,
+                scrollBaseRight,
+                scrollBaseBottom + bars.bottom
+            )
+            insets
+        }
+
+        binding.sidebarGovtContainer.removeAllViews()
+        sidebarGovtRows.clear()
+        for (source in GovtSourceFilter.entries) {
+            val row = buildSidebarItem(source.label) {
+                if (currentNavTab != NavTab.JOBS) selectNavTab(NavTab.JOBS)
+                if (currentSector != JobSector.GOVT) {
+                    govtSourceFilter = source
+                    AppPreferences.setGovtSourceFilter(this, source.name)
+                    selectSector(JobSector.GOVT)
+                } else {
+                    selectGovtSource(source)
+                }
+                binding.drawerLayout.closeDrawer(GravityCompat.START)
+            }
+            sidebarGovtRows[source] = row
+            binding.sidebarGovtContainer.addView(row)
+        }
+
+        binding.sidebarPrivateContainer.removeAllViews()
+        sidebarPrivateRows.clear()
+        for (industry in BdjobsIndustries.ALL) {
+            val row = buildSidebarItem(industry.name) {
+                if (currentNavTab != NavTab.JOBS) selectNavTab(NavTab.JOBS)
+                selectPrivateIndustryFromSidebar(industry.id)
+                binding.drawerLayout.closeDrawer(GravityCompat.START)
+            }
+            sidebarPrivateRows[industry.id] = row
+            binding.sidebarPrivateContainer.addView(row)
+        }
+        updateSidebarSelectionUi()
+    }
+
+    private fun buildSidebarItem(label: String, onClick: () -> Unit): TextView {
+        val density = resources.displayMetrics.density
+        return TextView(this).apply {
+            text = label
+            textSize = 12.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((10 * density).toInt(), 0, (10 * density).toInt(), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (35 * density).toInt()
+            ).apply {
+                bottomMargin = (2 * density).toInt()
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun styleSidebarRow(row: TextView, selected: Boolean) {
+        if (selected) {
+            row.setBackgroundResource(R.drawable.bg_cf_pill_neutral)
+            row.setTextColor(ContextCompat.getColor(this, R.color.cf_blue))
+            row.setTypeface(null, Typeface.BOLD)
+        } else {
+            row.background = null
+            row.setTextColor(ContextCompat.getColor(this, R.color.cf_text_secondary))
+            row.setTypeface(null, Typeface.NORMAL)
+        }
+    }
+
+    private fun updateSidebarSelectionUi() {
+        styleSidebarRow(binding.navFilterAll, filterMode == FilterMode.ALL)
+        styleSidebarRow(binding.navFilterThisMonth, filterMode == FilterMode.THIS_MONTH)
+        styleSidebarRow(binding.navFilterUrgent, filterMode == FilterMode.URGENT)
+
+        val isGovt = currentSector == JobSector.GOVT
+        sidebarGovtRows.forEach { (source, view) ->
+            styleSidebarRow(view, isGovt && govtSourceFilter == source)
+        }
+        sidebarPrivateRows.forEach { (indId, view) ->
+            styleSidebarRow(view, !isGovt && currentIndustryId == indId)
+        }
+    }
+
+    private fun selectPrivateIndustryFromSidebar(industryId: Int) {
+        val changedIndustry = currentIndustryId != industryId
+        if (changedIndustry) {
+            currentIndustryId = industryId
+            AppPreferences.setPrivateIndustryId(this, currentIndustryId)
+        }
+        if (currentSector != JobSector.PRIVATE) {
+            selectSector(JobSector.PRIVATE)
+            return
+        }
+        if (!changedIndustry) return
+
+        updateSectorButtonsUi()
+        binding.tvErrorBanner.visibility = View.GONE
+        allOrgs = repository.getCachedOrgs(this, JobSector.PRIVATE)
+        updateUi()
+        binding.rvOrgs.scrollToPosition(0)
+        animateListTransition()
+        JobDeadlineWidgetProvider.notifyDataChanged(this)
+        if (allOrgs.isEmpty()) {
+            refreshFromApi(userInitiated = false)
+        }
+    }
+
     private fun updateFilterTabsUi() {
-        styleTab(binding.tabAll, filterMode == FilterMode.ALL)
-        styleTab(binding.tabThisMonth, filterMode == FilterMode.THIS_MONTH)
-        styleTab(binding.tabUrgent, filterMode == FilterMode.URGENT)
+        updateSidebarSelectionUi()
     }
 
     private fun styleTab(tab: TextView, selected: Boolean) {
@@ -381,8 +542,13 @@ class MainActivity : AppCompatActivity() {
         updateUi()
         binding.rvOrgs.scrollToPosition(0)
         animateListTransition()
-        if (allOrgs.isEmpty()) {
-            refreshFromApi()
+        val scopedEmpty = if (currentSector == JobSector.GOVT) {
+            filterByGovtSource(allOrgs).isEmpty()
+        } else {
+            allOrgs.isEmpty()
+        }
+        if (scopedEmpty) {
+            refreshFromApi(userInitiated = false)
         }
     }
 
@@ -390,11 +556,8 @@ class MainActivity : AppCompatActivity() {
         val isGovt = currentSector == JobSector.GOVT
         styleSectorPill(binding.btnSectorGovt, isGovt)
         styleSectorPill(binding.btnSectorPrivate, !isGovt)
-        binding.btnGovtSource.visibility = if (isGovt) View.VISIBLE else View.GONE
-        binding.btnPrivateIndustry.visibility = if (isGovt) View.GONE else View.VISIBLE
-        binding.tvPrivateIndustryLabel.text =
-            "Industry: ${BdjobsIndustries.findById(currentIndustryId).name}"
         updateGovtSourceUi()
+        updateSidebarSelectionUi()
         binding.etSearch.hint = if (isGovt) {
             getString(R.string.search_hint)
         } else {
@@ -402,27 +565,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showGovtSourcePickerDialog() {
-        val sources = GovtSourceFilter.entries.toTypedArray()
-        val labels = sources.map { it.label }.toTypedArray()
-        val checkedIndex = sources.indexOf(govtSourceFilter).coerceAtLeast(0)
-
-        AlertDialog.Builder(this)
-            .setTitle("Select Govt Job Portal")
-            .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
-                val chosen = sources[which]
-                dialog.dismiss()
-                selectGovtSource(chosen)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
     private fun selectGovtSource(source: GovtSourceFilter) {
         if (govtSourceFilter == source) return
         govtSourceFilter = source
         AppPreferences.setGovtSourceFilter(this, source.name)
         updateGovtSourceUi()
+        updateSidebarSelectionUi()
         updateTokenStatusUi()
         binding.tvErrorBanner.visibility = View.GONE
         updateUi()
@@ -442,8 +590,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateGovtSourceUi() {
         val isGovt = currentSector == JobSector.GOVT
-        binding.tvGovtSourceLabel.text = "Portal: ${govtSourceFilter.label}"
-
         val showBscsBanner = isGovt && govtSourceFilter == GovtSourceFilter.BSCS
         binding.tvBscsPortalBanner.visibility = if (showBscsBanner) View.VISIBLE else View.GONE
         if (showBscsBanner) {
@@ -458,35 +604,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun launchBscsPortal() {
         bscsPortalLauncher.launch(Intent(this, BscsPortalActivity::class.java))
-    }
-
-    private fun showIndustryPickerDialog() {
-        val industries = BdjobsIndustries.ALL
-        val labels = industries.map { it.name }.toTypedArray()
-        val checkedIndex = industries.indexOfFirst { it.id == currentIndustryId }.coerceAtLeast(0)
-
-        AlertDialog.Builder(this)
-            .setTitle("Select Private Industry")
-            .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
-                val chosen = industries[which]
-                dialog.dismiss()
-                if (chosen.id != currentIndustryId) {
-                    currentIndustryId = chosen.id
-                    AppPreferences.setPrivateIndustryId(this, currentIndustryId)
-                    updateSectorButtonsUi()
-                    binding.tvErrorBanner.visibility = View.GONE
-                    allOrgs = repository.getCachedOrgs(this, JobSector.PRIVATE)
-                    updateUi()
-                    binding.rvOrgs.scrollToPosition(0)
-                    animateListTransition()
-                    JobDeadlineWidgetProvider.notifyDataChanged(this)
-                    if (allOrgs.isEmpty()) {
-                        refreshFromApi()
-                    }
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     private fun styleSectorPill(button: TextView, selected: Boolean) {
@@ -609,11 +726,19 @@ class MainActivity : AppCompatActivity() {
             "Loading ${govtSourceFilter.label}…"
         }
 
+        val filterTag = when (filterMode) {
+            FilterMode.ALL -> "All"
+            FilterMode.THIS_MONTH -> monthLabel
+            FilterMode.URGENT -> "≤5d"
+        }
+        val sourceTag = if (currentSector == JobSector.PRIVATE) industryName else govtSourceFilter.label
+
         updateGovtSourceUi()
+        updateSidebarSelectionUi()
         binding.tvSummaryLine.text = if (scopedOrgs.isEmpty()) {
             loadingLabel
         } else {
-            "Showing ${scopedOrgs.size} $unitLabel • ${monthOrgs.size} in $monthLabel • $urgentCount closing ≤5d$syncSuffix"
+            "$sourceTag ($filterTag) • ${scopedOrgs.size} $unitLabel • $urgentCount closing ≤5d$syncSuffix"
         }
 
         applyFilters()
