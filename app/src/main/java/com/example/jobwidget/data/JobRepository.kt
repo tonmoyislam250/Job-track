@@ -6,6 +6,7 @@ import java.time.LocalDate
 
 class JobRepository(
     private val apiClient: TeletalkApiClient = TeletalkApiClient(),
+    private val bpscApiClient: BpscApiClient = BpscApiClient(),
     private val privateApiClient: BdjobsPrivateApiClient = BdjobsPrivateApiClient()
 ) {
     fun getCachedOrgs(context: Context, sector: JobSector = JobSector.GOVT): List<GovtOrg> {
@@ -70,10 +71,22 @@ class JobRepository(
         }
     }
 
+    suspend fun syncBpscCirculars(context: Context): Result<List<GovtOrg>> {
+        return try {
+            val circulars = bpscApiClient.fetchBpscCirculars()
+            AppPreferences.saveGovtSourceOrgs(context, GovtSource.BPSC, circulars)
+            JobDeadlineWidgetProvider.notifyDataChanged(context)
+            Result.success(circulars)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun syncAllOrgs(context: Context): Result<List<GovtOrg>> {
         return try {
             val token = AppPreferences.getToken(context)
-            val existingById = AppPreferences.loadCachedOrgs(context).associateBy { it.id }
+            val existingById = AppPreferences.loadGovtSourceOrgs(context, GovtSource.TELETALK)
+                .associateBy { it.id }
 
             val rawOrgs = apiClient.fetchAllOrgs(token)
             val mergedInput = rawOrgs.map { fresh ->
@@ -106,9 +119,9 @@ class JobRepository(
 
             // Always fetch fresh first-job details for orgs missing details (or refresh all first-job details)
             val enriched = apiClient.enrichOrgsWithFirstJobDetails(mergedInput, token)
-            AppPreferences.saveCachedOrgs(context, enriched)
+            AppPreferences.saveGovtSourceOrgs(context, GovtSource.TELETALK, enriched)
             JobDeadlineWidgetProvider.notifyDataChanged(context)
-            Result.success(enriched)
+            Result.success(AppPreferences.loadCachedOrgs(context, JobSector.GOVT))
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -118,6 +131,9 @@ class JobRepository(
         context: Context,
         org: GovtOrg
     ): GovtOrg {
+        if (org.sector == JobSector.GOVT && org.govtSource != GovtSource.TELETALK) {
+            return org
+        }
         val updatedOrg = if (org.sector == JobSector.PRIVATE) {
             privateApiClient.enrichAllPostsForCompany(org)
         } else {
@@ -125,15 +141,28 @@ class JobRepository(
             apiClient.enrichAllPostsForOrg(org, token)
         }
 
-        val current = AppPreferences.loadCachedOrgs(context, org.sector)
-        if (current.isNotEmpty()) {
-            val updatedList = current.map { if (it.id == updatedOrg.id) updatedOrg else it }
-            AppPreferences.saveCachedOrgs(
-                context,
-                updatedList,
-                AppPreferences.getLastSyncMs(context, org.sector),
-                org.sector
-            )
+        if (org.sector == JobSector.GOVT) {
+            val current = AppPreferences.loadGovtSourceOrgs(context, GovtSource.TELETALK)
+            if (current.isNotEmpty()) {
+                val updatedList = current.map { if (it.id == updatedOrg.id) updatedOrg else it }
+                AppPreferences.saveGovtSourceOrgs(
+                    context,
+                    GovtSource.TELETALK,
+                    updatedList,
+                    AppPreferences.getGovtSourceSyncMs(context, GovtSource.TELETALK)
+                )
+            }
+        } else {
+            val current = AppPreferences.loadCachedOrgs(context, JobSector.PRIVATE)
+            if (current.isNotEmpty()) {
+                val updatedList = current.map { if (it.id == updatedOrg.id) updatedOrg else it }
+                AppPreferences.saveCachedOrgs(
+                    context,
+                    updatedList,
+                    AppPreferences.getLastSyncMs(context, JobSector.PRIVATE),
+                    JobSector.PRIVATE
+                )
+            }
         }
         return updatedOrg
     }
@@ -148,17 +177,21 @@ class JobRepository(
                     { org ->
                         val days = DeadlineUtils.daysRemaining(org.deadlineDateIso, now)
                         when {
-                            days == null -> 2
-                            days < 0L -> 1
-                            else -> 0
+                            days != null && days >= 0L -> 0
+                            days == null && !org.jobCreatedAt.isNullOrBlank() -> 1
+                            days != null && days < 0L -> 2
+                            else -> 3
                         }
                     },
                     { org ->
                         val days = DeadlineUtils.daysRemaining(org.deadlineDateIso, now)
                         when {
-                            days == null -> Long.MAX_VALUE
-                            days < 0L -> -days
-                            else -> days
+                            days != null && days >= 0L -> days
+                            days == null && !org.jobCreatedAt.isNullOrBlank() -> {
+                                -(DeadlineUtils.parseDeadlineLocalDate(org.jobCreatedAt, DeadlineUtils.DHAKA_ZONE)?.toEpochDay() ?: 0L)
+                            }
+                            days != null && days < 0L -> -days
+                            else -> Long.MAX_VALUE
                         }
                     },
                     { it.displayShortName }

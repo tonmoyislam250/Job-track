@@ -14,6 +14,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.jobwidget.R
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.GovtOrg
+import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.databinding.ItemOrgBoxBinding
 
@@ -79,33 +80,42 @@ class OrgGridAdapter(
 
             val postCount = org.posts.size
             binding.tvPostCount.text = if (postCount == 1) "1 post" else "$postCount posts"
-            binding.tvDeadlineDate.text = DeadlineUtils.formatShortDate(org.deadlineDateIso)
 
-            val daysLeft = DeadlineUtils.daysRemaining(org.deadlineDateIso)
-            val badgeText = DeadlineUtils.formatDaysLeftBadge(org.deadlineDateIso)
-            binding.tvDaysBadge.text = badgeText
+            val isPublishedNoticeOnly = org.govtSource == GovtSource.BPSC && org.deadlineDateIso == null
+            if (isPublishedNoticeOnly) {
+                binding.tvDeadlineDate.text = DeadlineUtils.formatShortDate(org.jobCreatedAt)
+                binding.tvDaysBadge.text = "Notice"
+                binding.ivStatusCloud.visibility = View.GONE
+                binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_blue))
+            } else {
+                binding.tvDeadlineDate.text = DeadlineUtils.formatShortDate(org.deadlineDateIso)
 
-            val inCurrentMonth = DeadlineUtils.isInCurrentMonth(org.deadlineDateIso)
-            when {
-                daysLeft != null && daysLeft < 0 -> {
-                    binding.ivStatusCloud.visibility = View.GONE
-                    binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_muted))
-                }
-                daysLeft != null && daysLeft <= 3 -> {
-                    binding.ivStatusCloud.visibility = View.VISIBLE
-                    binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_red))
-                }
-                inCurrentMonth -> {
-                    binding.ivStatusCloud.visibility = View.VISIBLE
-                    binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_primary))
-                }
-                daysLeft != null -> {
-                    binding.ivStatusCloud.visibility = View.GONE
-                    binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_secondary))
-                }
-                else -> {
-                    binding.ivStatusCloud.visibility = View.GONE
-                    binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_muted))
+                val daysLeft = DeadlineUtils.daysRemaining(org.deadlineDateIso)
+                val badgeText = DeadlineUtils.formatDaysLeftBadge(org.deadlineDateIso)
+                binding.tvDaysBadge.text = badgeText
+
+                val inCurrentMonth = DeadlineUtils.isInCurrentMonth(org.deadlineDateIso)
+                when {
+                    daysLeft != null && daysLeft < 0 -> {
+                        binding.ivStatusCloud.visibility = View.GONE
+                        binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_muted))
+                    }
+                    daysLeft != null && daysLeft <= 3 -> {
+                        binding.ivStatusCloud.visibility = View.VISIBLE
+                        binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_red))
+                    }
+                    inCurrentMonth -> {
+                        binding.ivStatusCloud.visibility = View.VISIBLE
+                        binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_primary))
+                    }
+                    daysLeft != null -> {
+                        binding.ivStatusCloud.visibility = View.GONE
+                        binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_secondary))
+                    }
+                    else -> {
+                        binding.ivStatusCloud.visibility = View.GONE
+                        binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_muted))
+                    }
                 }
             }
 

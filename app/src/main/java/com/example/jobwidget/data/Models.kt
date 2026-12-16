@@ -10,6 +10,8 @@ import java.util.Locale
 
 enum class JobSector { GOVT, PRIVATE }
 
+enum class GovtSource { TELETALK, BPSC, BSCS }
+
 data class JobPost(
     val id: Int,
     val jobTitle: String,
@@ -50,6 +52,7 @@ data class GovtOrg(
     val advertisementFile: String? = null,
     val applicationSite: String? = null,
     val sector: JobSector = JobSector.GOVT,
+    val govtSource: GovtSource = GovtSource.TELETALK,
     val ageText: String? = null,
     val locationText: String? = null,
     val experienceText: String? = null

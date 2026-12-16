@@ -2,13 +2,16 @@ package com.example.jobwidget
 
 import com.example.jobwidget.data.BdjobsIndustries
 import com.example.jobwidget.data.BdjobsPrivateApiClient
+import com.example.jobwidget.data.BpscApiClient
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.GovtOrg
+import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobPost
 import com.example.jobwidget.data.JobRepository
 import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.data.JwtUtils
 import com.example.jobwidget.data.TeletalkApiClient
+import com.example.jobwidget.ui.BscsPortalActivity
 import com.example.jobwidget.updater.AppUpdateManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -409,5 +412,56 @@ class TeletalkParsingAndDeadlineTest {
         val bsel = orgs.first { it.name.startsWith("BRAC Saajan") }
         assertEquals("Merul Badda • Tk. 25000 - 30000 (Monthly)", bsel.posts.first().metaSubtitle)
         assertEquals(null, bsel.experienceText)
+    }
+
+    @Test
+    fun bpscAndBscsParsers_extractCircularsDatesAndPdfs() {
+        val sampleBpscHtml = """
+            <table>
+              <tr class="table-tr">
+                <td class="table-td" data-column="id">১</td>
+                <!-- <td class="table-td">12/7/2026</td>-->
+                <td class="table-td" data-column="title">৫১ তম বি.সি.এস (বিশেষ) পরীক্ষা-২০২৬ এর লিখিত পরীক্ষা সংক্রান্ত প্রেস বিজ্ঞপ্তি</td>
+                <td class="table-td" data-column="pdf">
+                  <a class="table-td-icon" href="https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/a/b/B/o/circular51.pdf">pdf</a>
+                </td>
+                <td class="table-td" data-column="exam_type"><span>বিসিএস পরীক্ষা</span></td>
+                <td class="table-td centered print-none"><a href="/pages/psc-exams/bcs-51-notice">দেখুন</a></td>
+              </tr>
+              <tr class="table-tr">
+                <td class="table-td" data-column="id">২</td>
+                <!-- <td class="table-td">12/13/2026</td>-->
+                <td class="table-td" data-column="title">উপসহকারী প্রকৌশলী পদের নিয়োগ বিজ্ঞপ্তি</td>
+                <td class="table-td" data-column="files">
+                  <a class="table-td-icon" href="/uploads/noncadre.pdf">pdf</a>
+                </td>
+                <td class="table-td" data-column="exam_type"><span>নন-ক্যাডার পরীক্ষা</span></td>
+                <td class="table-td centered print-none"><a href="/pages/notices/nc-notice">দেখুন</a></td>
+              </tr>
+            </table>
+        """.trimIndent()
+
+        val bpscOrgs = BpscApiClient.parseBpscHtml(sampleBpscHtml)
+        assertEquals(2, bpscOrgs.size)
+        assertEquals(GovtSource.BPSC, bpscOrgs[0].govtSource)
+        assertEquals("BPSC • BCS", bpscOrgs[0].shortName)
+        assertEquals("2026-12-07", bpscOrgs[0].jobCreatedAt)
+        assertEquals("https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/a/b/B/o/circular51.pdf", bpscOrgs[0].circularPdfUrl)
+        assertTrue(bpscOrgs[0].id in 10_000_000..99_999_999)
+
+        assertEquals("BPSC • NC", bpscOrgs[1].shortName)
+        assertEquals("https://bpsc.gov.bd/uploads/noncadre.pdf", bpscOrgs[1].circularPdfUrl)
+        assertEquals("2026-12-13", bpscOrgs[1].jobCreatedAt)
+
+        val bscsDomJson = """
+            "[{\"title\":\"Officer (Cash) - Combined 8 Banks\",\"rowText\":\"Officer (Cash) Last Date 31-12-2026\",\"pdfUrl\":\"https://erecruitment.bb.org.bd/onlineapp/circular_cash.pdf\",\"detailUrl\":\"https://erecruitment.bb.org.bd/onlineapp/joblist.php\"}]"
+        """.trimIndent()
+        val bscsOrgs = BscsPortalActivity.parseBscsDomJson(bscsDomJson)
+        assertEquals(1, bscsOrgs.size)
+        assertEquals(GovtSource.BSCS, bscsOrgs[0].govtSource)
+        assertEquals("BB BSCS", bscsOrgs[0].shortName)
+        assertEquals("2026-12-31", bscsOrgs[0].deadlineDateIso)
+        assertEquals("https://erecruitment.bb.org.bd/onlineapp/circular_cash.pdf", bscsOrgs[0].circularPdfUrl)
+        assertTrue(bscsOrgs[0].id in 100_000_000..199_999_999)
     }
 }

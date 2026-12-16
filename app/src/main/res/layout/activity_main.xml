@@ -209,6 +209,79 @@
                         android:textSize="12.5sp" />
                 </LinearLayout>
 
+                <HorizontalScrollView
+                    android:id="@+id/hsvGovtSources"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tabGovtAll"
+                            android:layout_width="wrap_content"
+                            android:layout_height="30dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/bg_cf_pill_neutral"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:paddingHorizontal="11dp"
+                            android:text="All Govt"
+                            android:textColor="@color/cf_text_primary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tabGovtAllJobs"
+                            android:layout_width="wrap_content"
+                            android:layout_height="30dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/bg_cf_button_outline"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:paddingHorizontal="11dp"
+                            android:text="Teletalk AllJobs"
+                            android:textColor="@color/cf_text_secondary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tabGovtBpsc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="30dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/bg_cf_button_outline"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:paddingHorizontal="11dp"
+                            android:text="BPSC"
+                            android:textColor="@color/cf_text_secondary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tabGovtBscs"
+                            android:layout_width="wrap_content"
+                            android:layout_height="30dp"
+                            android:background="@drawable/bg_cf_button_outline"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:paddingHorizontal="11dp"
+                            android:text="BB eRecruitment (BSCS)"
+                            android:textColor="@color/cf_text_secondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+
                 <LinearLayout
                     android:id="@+id/btnPrivateIndustry"
                     android:layout_width="match_parent"
@@ -283,6 +356,21 @@
                 android:paddingHorizontal="14dp"
                 android:paddingVertical="8dp"
                 android:text="Teletalk token expired — Tap to generate or paste a fresh token"
+                android:textColor="@color/cf_orange_dark"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvBscsPortalBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/cf_orange_soft"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="8dp"
+                android:text="BB eRecruitment (BSCS) requires image CAPTCHA verification — Tap to open portal &amp; import circulars"
                 android:textColor="@color/cf_orange_dark"
                 android:textSize="12sp"
                 android:textStyle="bold"

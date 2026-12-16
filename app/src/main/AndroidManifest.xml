@@ -36,6 +36,10 @@
             android:name=".ui.TeletalkLoginActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ui.BscsPortalActivity"
+            android:exported="false" />
+
         <receiver
             android:name=".widget.JobDeadlineWidgetProvider"
             android:exported="true"

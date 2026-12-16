@@ -13,6 +13,7 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.LruCache
+import android.webkit.CookieManager
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -137,8 +138,9 @@ class PdfViewerActivity : AppCompatActivity() {
     private fun buildFileName(pdfUrl: String, orgShort: String): String {
         val rawName = Uri.parse(pdfUrl).lastPathSegment?.takeIf { it.endsWith(".pdf", true) }
             ?: "circular.pdf"
-        val cleanOrg = orgShort.replace(Regex("[^A-Za-z0-9_-]"), "_")
-        return "${cleanOrg}_$rawName"
+        val cleanOrg = orgShort.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "DOC" }
+        val shortHash = (pdfUrl.hashCode().toLong() and 0x7fffffffL) % 100_000L
+        return "${cleanOrg}_${shortHash}_$rawName"
     }
 
     @Throws(IOException::class)
@@ -150,11 +152,17 @@ class PdfViewerActivity : AppCompatActivity() {
 
         val reqBuilder = Request.Builder()
             .url(pdfUrl)
-            .header("User-Agent", "GovtJobWidget/1.0")
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) GovtJobWidget/1.0")
 
-        val token = AppPreferences.getToken(this).trim()
-        if (token.isNotEmpty()) {
-            reqBuilder.header("Authorization", "Bearer $token")
+        if (pdfUrl.contains("teletalk.com.bd", ignoreCase = true)) {
+            val token = AppPreferences.getToken(this).trim()
+            if (token.isNotEmpty()) {
+                reqBuilder.header("Authorization", "Bearer $token")
+            }
+        }
+        val cookies = runCatching { CookieManager.getInstance().getCookie(pdfUrl) }.getOrNull()
+        if (!cookies.isNullOrBlank()) {
+            reqBuilder.header("Cookie", cookies)
         }
 
         client.newCall(reqBuilder.build()).execute().use { response ->
