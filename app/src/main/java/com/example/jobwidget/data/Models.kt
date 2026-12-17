@@ -187,6 +187,33 @@ object DeadlineUtils {
         return now.format(monthHeaderFormatter).uppercase(Locale.ENGLISH)
     }
 
+    fun isDeadlinePassed(
+        org: GovtOrg,
+        nowInstant: Instant = Instant.now(),
+        zone: ZoneId = DHAKA_ZONE
+    ): Boolean {
+        val useExactTime = org.sector == JobSector.GOVT && org.govtSource == GovtSource.TELETALK
+        return isDeadlinePassed(org.deadlineDateIso, nowInstant, zone, useExactTime)
+    }
+
+    fun isDeadlinePassed(
+        isoString: String?,
+        nowInstant: Instant = Instant.now(),
+        zone: ZoneId = DHAKA_ZONE,
+        useExactTime: Boolean = false
+    ): Boolean {
+        val clean = isoString?.trim().orEmpty()
+        if (clean.isEmpty() || clean.equals("null", ignoreCase = true)) return false
+        if (useExactTime) {
+            parseDeadlineZonedDateTime(clean, zone)?.let { deadlineDt ->
+                return nowInstant.isAfter(deadlineDt.toInstant())
+            }
+        }
+        val deadlineDate = parseDeadlineLocalDate(clean, zone) ?: return false
+        val currentDate = nowInstant.atZone(zone).toLocalDate()
+        return currentDate.isAfter(deadlineDate)
+    }
+
     fun formatDaysLeftBadge(
         isoString: String?,
         now: LocalDate = LocalDate.now(DHAKA_ZONE),

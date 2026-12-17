@@ -2,6 +2,7 @@ package com.example.jobwidget.data
 
 import android.content.Context
 import com.example.jobwidget.widget.JobDeadlineWidgetProvider
+import java.time.Instant
 import java.time.LocalDate
 
 class JobRepository(
@@ -217,10 +218,18 @@ class JobRepository(
 
         fun getCurrentMonthOrgs(
             orgs: List<GovtOrg>,
-            now: LocalDate = LocalDate.now(DeadlineUtils.DHAKA_ZONE)
+            now: LocalDate = LocalDate.now(DeadlineUtils.DHAKA_ZONE),
+            nowInstant: Instant = if (now == LocalDate.now(DeadlineUtils.DHAKA_ZONE)) {
+                Instant.now()
+            } else {
+                now.atStartOfDay(DeadlineUtils.DHAKA_ZONE).toInstant()
+            }
         ): List<GovtOrg> {
             return sortByDaysLeftAscending(
-                orgs.filter { DeadlineUtils.isInCurrentMonth(it.deadlineDateIso, now) },
+                orgs.filter {
+                    DeadlineUtils.isInCurrentMonth(it.deadlineDateIso, now) &&
+                        !DeadlineUtils.isDeadlinePassed(it, nowInstant)
+                },
                 now
             )
         }

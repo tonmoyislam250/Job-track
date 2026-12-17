@@ -716,11 +716,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateUi() {
-        val scopedOrgs = if (currentSector == JobSector.GOVT) {
+        val scopedOrgs = (if (currentSector == JobSector.GOVT) {
             filterByGovtSource(allOrgs)
         } else {
             allOrgs
-        }
+        }).filterNot { DeadlineUtils.isDeadlinePassed(it) }
         val monthOrgs = scopedOrgs.filter {
             DeadlineUtils.isInCurrentMonth(it.deadlineDateIso ?: it.jobCreatedAt)
         }
@@ -778,11 +778,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFilters() {
-        val baseList = if (currentSector == JobSector.GOVT) {
+        val baseList = (if (currentSector == JobSector.GOVT) {
             filterByGovtSource(allOrgs)
         } else {
             allOrgs
-        }
+        }).filterNot { DeadlineUtils.isDeadlinePassed(it) }
         val filtered = baseList
             .filter { org ->
                 when (filterMode) {

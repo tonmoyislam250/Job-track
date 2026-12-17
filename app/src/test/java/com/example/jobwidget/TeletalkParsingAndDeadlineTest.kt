@@ -20,6 +20,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
 
 class TeletalkParsingAndDeadlineTest {
@@ -120,6 +121,20 @@ class TeletalkParsingAndDeadlineTest {
         )
         assertEquals("Dec 31", DeadlineUtils.formatShortDate("2026-12-31", includeTime = true))
         assertEquals("15d left", DeadlineUtils.formatDaysLeftBadge("2026-12-31T11:00:00.000Z", now))
+
+        val teletalkOrg = GovtOrg(
+            id = 99,
+            name = "Teletalk Org",
+            shortName = "TO",
+            deadlineDateIso = "2026-12-31T11:00:00.000Z",
+            govtSource = GovtSource.TELETALK
+        )
+        // Before 5:00 PM Dhaka (11:00Z): still visible
+        assertFalse(DeadlineUtils.isDeadlinePassed(teletalkOrg, Instant.parse("2026-12-31T10:59:59Z")))
+        // At exact 5:00 PM Dhaka: still visible
+        assertFalse(DeadlineUtils.isDeadlinePassed(teletalkOrg, Instant.parse("2026-12-31T11:00:00Z")))
+        // After 5:00 PM Dhaka (same date, 5:01 PM): disappears
+        assertTrue(DeadlineUtils.isDeadlinePassed(teletalkOrg, Instant.parse("2026-12-31T11:01:00Z")))
     }
 
     @Test
