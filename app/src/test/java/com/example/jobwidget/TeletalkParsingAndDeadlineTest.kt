@@ -5,6 +5,7 @@ import com.example.jobwidget.data.BdjobsPrivateApiClient
 import com.example.jobwidget.data.BpscApiClient
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.DefenseForcesApiClient
+import com.example.jobwidget.data.GovBdSslHelper
 import com.example.jobwidget.data.GovtOrg
 import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobPost
@@ -543,5 +544,16 @@ class TeletalkParsingAndDeadlineTest {
         assertEquals("2027-01-07", navyOrgs[0].deadlineDateIso)
         assertEquals("https://pub-a20.r2.dev/oc2027b.pdf", navyOrgs[0].circularPdfUrl)
         assertTrue(navyOrgs[0].id in 400_000_000..499_999_999)
+    }
+
+    @Test
+    fun govBdSslHelper_onlyAllowsGovMilAndOracleHosts() {
+        assertTrue(GovBdSslHelper.isGovFallbackHost("ntrca.gov.bd"))
+        assertTrue(GovBdSslHelper.isGovFallbackHost("bpsc.gov.bd"))
+        assertTrue(GovBdSslHelper.isGovFallbackHost("join.army.mil.bd"))
+        assertTrue(GovBdSslHelper.isGovFallbackHost("objectstorage.ap-dcc-gazipur-1.oraclecloud15.com"))
+        assertFalse(GovBdSslHelper.isGovFallbackHost("example.com"))
+        assertFalse(GovBdSslHelper.isGovFallbackHost("evilgov.bd"))
+        assertFalse(GovBdSslHelper.isGovFallbackHost(null))
     }
 }

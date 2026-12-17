@@ -26,6 +26,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.jobwidget.data.AppPreferences
+import com.example.jobwidget.data.GovBdSslHelper
 import com.example.jobwidget.databinding.ActivityPdfViewerBinding
 import com.example.jobwidget.databinding.ItemPdfPageBinding
 import kotlinx.coroutines.Dispatchers
@@ -153,10 +154,11 @@ class PdfViewerActivity : AppCompatActivity() {
 
     @Throws(IOException::class)
     private fun downloadFile(pdfUrl: String, destFile: File) {
-        val client = OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .build()
+        val client = GovBdSslHelper.configure(
+            OkHttpClient.Builder()
+                .connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+        ).build()
 
         val userAgent = runCatching { WebSettings.getDefaultUserAgent(this) }
             .getOrDefault("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")

@@ -45,11 +45,12 @@ object NationalPortalParser {
     private val SLASH_DATE_FORMAT = DateTimeFormatter.ofPattern("M/d/yyyy", Locale.ENGLISH)
 
     fun defaultHttpClient(): OkHttpClient {
-        return OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .callTimeout(30, TimeUnit.SECONDS)
-            .build()
+        return GovBdSslHelper.configure(
+            OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .callTimeout(30, TimeUnit.SECONDS)
+        ).build()
     }
 
     fun parseHtml(

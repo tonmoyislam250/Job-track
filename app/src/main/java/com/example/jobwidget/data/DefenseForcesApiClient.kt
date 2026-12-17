@@ -43,11 +43,12 @@ class DefenseForcesApiClient(
         private val DMY_SLASH = DateTimeFormatter.ofPattern("d/M/yyyy", Locale.ENGLISH)
 
         fun defaultHttpClient(): OkHttpClient {
-            return OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(20, TimeUnit.SECONDS)
-                .callTimeout(30, TimeUnit.SECONDS)
-                .build()
+            return GovBdSslHelper.configure(
+                OkHttpClient.Builder()
+                    .connectTimeout(15, TimeUnit.SECONDS)
+                    .readTimeout(20, TimeUnit.SECONDS)
+                    .callTimeout(30, TimeUnit.SECONDS)
+            ).build()
         }
 
         internal fun parseArmyHtml(newsListHtml: String, homeHtml: String = ""): List<GovtOrg> {
