@@ -782,15 +782,49 @@
                         android:layout_marginVertical="10dp"
                         android:background="@color/cf_border" />
 
-                    <TextView
+                    <LinearLayout
+                        android:id="@+id/sidebarGovtHeader"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="6dp"
-                        android:paddingHorizontal="8dp"
-                        android:text="GOVT PORTALS"
-                        android:textColor="@color/cf_text_muted"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:layout_height="36dp"
+                        android:layout_marginBottom="4dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="8dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="GOVT PORTALS"
+                                android:textColor="@color/cf_text_muted"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvGovtSelectedHint"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="Teletalk AllJobs"
+                                android:textColor="@color/cf_blue"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:id="@+id/ivGovtChevron"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="Toggle govt portals"
+                            android:src="@drawable/ic_chevron_down" />
+                    </LinearLayout>
 
                     <LinearLayout
                         android:id="@+id/sidebarGovtContainer"
@@ -804,21 +838,56 @@
                         android:layout_marginVertical="10dp"
                         android:background="@color/cf_border" />
 
-                    <TextView
+                    <LinearLayout
+                        android:id="@+id/sidebarPrivateHeader"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="6dp"
-                        android:paddingHorizontal="8dp"
-                        android:text="PRIVATE INDUSTRIES (BDJOBS)"
-                        android:textColor="@color/cf_text_muted"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:layout_height="36dp"
+                        android:layout_marginBottom="4dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="8dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="PRIVATE INDUSTRIES (BDJOBS)"
+                                android:textColor="@color/cf_text_muted"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvPrivateSelectedHint"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="IT/Telecommunication"
+                                android:textColor="@color/cf_text_secondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:id="@+id/ivPrivateChevron"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="Toggle private industries"
+                            android:src="@drawable/ic_chevron_down" />
+                    </LinearLayout>
 
                     <LinearLayout
                         android:id="@+id/sidebarPrivateContainer"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical" />
+                        android:orientation="vertical"
+                        android:visibility="gone" />
                 </LinearLayout>
             </ScrollView>
         </LinearLayout>

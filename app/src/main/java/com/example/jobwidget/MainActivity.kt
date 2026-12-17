@@ -88,6 +88,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingUpdateRelease: ReleaseInfo? = null
     private val sidebarGovtRows = mutableMapOf<GovtSourceFilter, TextView>()
     private val sidebarPrivateRows = mutableMapOf<Int, TextView>()
+    private var isGovtDropdownExpanded: Boolean = false
+    private var isPrivateDropdownExpanded: Boolean = false
 
     companion object {
         private const val STATE_NAV_TAB = "state_nav_tab"
@@ -409,6 +411,15 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
+        binding.sidebarGovtHeader.setOnClickListener {
+            isGovtDropdownExpanded = !isGovtDropdownExpanded
+            updateSidebarDropdownsUi()
+        }
+        binding.sidebarPrivateHeader.setOnClickListener {
+            isPrivateDropdownExpanded = !isPrivateDropdownExpanded
+            updateSidebarDropdownsUi()
+        }
+
         binding.sidebarGovtContainer.removeAllViews()
         sidebarGovtRows.clear()
         for (source in GovtSourceFilter.entries) {
@@ -438,7 +449,16 @@ class MainActivity : AppCompatActivity() {
             sidebarPrivateRows[industry.id] = row
             binding.sidebarPrivateContainer.addView(row)
         }
+        updateSidebarDropdownsUi()
         updateSidebarSelectionUi()
+    }
+
+    private fun updateSidebarDropdownsUi() {
+        binding.sidebarGovtContainer.visibility = if (isGovtDropdownExpanded) View.VISIBLE else View.GONE
+        binding.ivGovtChevron.rotation = if (isGovtDropdownExpanded) 180f else 0f
+
+        binding.sidebarPrivateContainer.visibility = if (isPrivateDropdownExpanded) View.VISIBLE else View.GONE
+        binding.ivPrivateChevron.rotation = if (isPrivateDropdownExpanded) 180f else 0f
     }
 
     private fun buildSidebarItem(label: String, onClick: () -> Unit): TextView {
@@ -446,13 +466,14 @@ class MainActivity : AppCompatActivity() {
         return TextView(this).apply {
             text = label
             textSize = 12.5f
-            maxLines = 1
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((10 * density).toInt(), 0, (10 * density).toInt(), 0)
+            minHeight = (35 * density).toInt()
+            setPadding((10 * density).toInt(), (6 * density).toInt(), (10 * density).toInt(), (6 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                (35 * density).toInt()
+                LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 bottomMargin = (2 * density).toInt()
             }
@@ -480,6 +501,15 @@ class MainActivity : AppCompatActivity() {
         styleSidebarRow(binding.navFilterUrgent, filterMode == FilterMode.URGENT)
 
         val isGovt = currentSector == JobSector.GOVT
+        binding.tvGovtSelectedHint.text = govtSourceFilter.label
+        binding.tvGovtSelectedHint.setTextColor(
+            ContextCompat.getColor(this, if (isGovt) R.color.cf_blue else R.color.cf_text_secondary)
+        )
+        binding.tvPrivateSelectedHint.text = BdjobsIndustries.findById(currentIndustryId).name
+        binding.tvPrivateSelectedHint.setTextColor(
+            ContextCompat.getColor(this, if (!isGovt) R.color.cf_blue else R.color.cf_text_secondary)
+        )
+
         sidebarGovtRows.forEach { (source, view) ->
             styleSidebarRow(view, isGovt && govtSourceFilter == source)
         }
