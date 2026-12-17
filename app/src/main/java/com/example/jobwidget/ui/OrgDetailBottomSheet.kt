@@ -24,6 +24,7 @@ import com.example.jobwidget.R
 import com.example.jobwidget.data.AppPreferences
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.GovtOrg
+import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobRepository
 import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.databinding.BottomSheetOrgDetailBinding
@@ -186,7 +187,8 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
             binding.tvDetailOrgNameBn.setOnLongClickListener(null)
         }
 
-        val fullDate = DeadlineUtils.formatFullDate(org.deadlineDateIso)
+        val showTime = org.sector == JobSector.GOVT && org.govtSource == GovtSource.TELETALK
+        val fullDate = DeadlineUtils.formatFullDate(org.deadlineDateIso, includeTime = showTime)
         val badge = DeadlineUtils.formatDaysLeftBadge(org.deadlineDateIso)
         binding.tvDetailDeadline.text = "Deadline: $fullDate • $badge"
 

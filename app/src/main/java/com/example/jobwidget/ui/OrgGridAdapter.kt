@@ -88,7 +88,11 @@ class OrgGridAdapter(
                 binding.ivStatusCloud.visibility = View.GONE
                 binding.tvDaysBadge.setTextColor(ContextCompat.getColor(ctx, R.color.cf_blue))
             } else {
-                binding.tvDeadlineDate.text = DeadlineUtils.formatShortDate(org.deadlineDateIso)
+                val showTime = org.sector == JobSector.GOVT && org.govtSource == GovtSource.TELETALK
+                binding.tvDeadlineDate.text = DeadlineUtils.formatShortDate(
+                    org.deadlineDateIso,
+                    includeTime = showTime
+                )
 
                 val daysLeft = DeadlineUtils.daysRemaining(org.deadlineDateIso)
                 val badgeText = DeadlineUtils.formatDaysLeftBadge(org.deadlineDateIso)

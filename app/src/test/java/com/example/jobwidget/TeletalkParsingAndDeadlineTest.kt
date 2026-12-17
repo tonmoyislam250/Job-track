@@ -110,6 +110,15 @@ class TeletalkParsingAndDeadlineTest {
 
         assertEquals(15L, DeadlineUtils.daysRemaining("2026-12-31T11:00:00.000Z", now))
         assertEquals("Dec 31", DeadlineUtils.formatShortDate("2026-12-31T11:00:00.000Z"))
+        assertEquals(
+            "Dec 31, 5:00 PM",
+            DeadlineUtils.formatShortDate("2026-12-31T11:00:00.000Z", includeTime = true)
+        )
+        assertEquals(
+            "31 Dec 2026, 5:00 PM",
+            DeadlineUtils.formatFullDate("2026-12-31T11:00:00.000Z", includeTime = true)
+        )
+        assertEquals("Dec 31", DeadlineUtils.formatShortDate("2026-12-31", includeTime = true))
         assertEquals("15d left", DeadlineUtils.formatDaysLeftBadge("2026-12-31T11:00:00.000Z", now))
     }
 
@@ -474,7 +483,7 @@ class TeletalkParsingAndDeadlineTest {
     }
 
     @Test
-    fun ntrcaArmyNavyAirForceParsers_extractCircularsAndMedia() {
+    fun ntrcaArmyNavyParsers_extractCircularsAndMedia() {
         val sampleNtrcaHtml = """
             <table>
               <tr class="table-tr">
@@ -519,20 +528,5 @@ class TeletalkParsingAndDeadlineTest {
         assertEquals("2027-01-07", navyOrgs[0].deadlineDateIso)
         assertEquals("https://pub-a20.r2.dev/oc2027b.pdf", navyOrgs[0].circularPdfUrl)
         assertTrue(navyOrgs[0].id in 400_000_000..499_999_999)
-
-        val sampleBafOfficer = """
-            <h2 class="section-title apply-title">** 96 BAFA Course **</h2>
-            <div class="mt-4"><img src="https://joinairforce.baf.mil.bd/job/96bafa.png" /></div>
-        """.trimIndent()
-        val bafOrgs = DefenseForcesApiClient.parseAirForcePageHtml(
-            sampleBafOfficer,
-            "https://joinairforce.baf.mil.bd/job-circular/officer",
-            "Officer"
-        )
-        assertEquals(1, bafOrgs.size)
-        assertEquals(GovtSource.AIRFORCE, bafOrgs[0].govtSource)
-        assertEquals("96 BAFA Course", bafOrgs[0].name)
-        assertEquals("https://joinairforce.baf.mil.bd/job/96bafa.png", bafOrgs[0].circularPdfUrl)
-        assertTrue(bafOrgs[0].id in 500_000_000..599_999_999)
     }
 }

@@ -26,11 +26,10 @@ class JobSyncWorker(
         val ntrcaResult = repo.syncGovtSource(applicationContext, GovtSource.NTRCA)
         val armyResult = repo.syncGovtSource(applicationContext, GovtSource.ARMY)
         val navyResult = repo.syncGovtSource(applicationContext, GovtSource.NAVY)
-        val airForceResult = repo.syncGovtSource(applicationContext, GovtSource.AIRFORCE)
         val privateResult = repo.syncPrivateCompanies(applicationContext)
         return if (
             govtResult.isSuccess || bpscResult.isSuccess || ntrcaResult.isSuccess ||
-            armyResult.isSuccess || navyResult.isSuccess || airForceResult.isSuccess ||
+            armyResult.isSuccess || navyResult.isSuccess ||
             privateResult.isSuccess
         ) {
             Result.success()

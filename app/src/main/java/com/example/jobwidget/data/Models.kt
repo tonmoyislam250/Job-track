@@ -4,13 +4,14 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 enum class JobSector { GOVT, PRIVATE }
 
-enum class GovtSource { TELETALK, BPSC, BSCS, NTRCA, ARMY, NAVY, AIRFORCE }
+enum class GovtSource { TELETALK, BPSC, BSCS, NTRCA, ARMY, NAVY }
 
 data class JobPost(
     val id: Int,
@@ -94,7 +95,9 @@ object DeadlineUtils {
     private const val MEDIA_BASE_URL = "https://alljobs.teletalk.com.bd/media/"
 
     private val shortDateFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
+    private val shortDateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH)
     private val fullDateFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH)
+    private val fullDateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy, h:mm a", Locale.ENGLISH)
     private val monthHeaderFormatter = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 
     fun formatMediaUrl(relativePath: String?): String? {
@@ -108,20 +111,29 @@ object DeadlineUtils {
         return MEDIA_BASE_URL + clean.trimStart('/')
     }
 
+    fun parseDeadlineZonedDateTime(
+        isoString: String?,
+        zone: ZoneId = DHAKA_ZONE
+    ): ZonedDateTime? {
+        val clean = isoString?.trim().orEmpty()
+        if (clean.isEmpty() || clean.equals("null", ignoreCase = true)) return null
+        return try {
+            Instant.parse(clean).atZone(zone)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun parseDeadlineLocalDate(
         isoString: String?,
         zone: ZoneId = DHAKA_ZONE
     ): LocalDate? {
         val clean = isoString?.trim().orEmpty()
         if (clean.isEmpty() || clean.equals("null", ignoreCase = true)) return null
-        return try {
-            Instant.parse(clean).atZone(zone).toLocalDate()
+        return parseDeadlineZonedDateTime(clean, zone)?.toLocalDate() ?: try {
+            LocalDate.parse(clean.take(10))
         } catch (_: Exception) {
-            try {
-                LocalDate.parse(clean.take(10))
-            } catch (_: Exception) {
-                null
-            }
+            null
         }
     }
 
@@ -145,16 +157,28 @@ object DeadlineUtils {
 
     fun formatShortDate(
         isoString: String?,
-        zone: ZoneId = DHAKA_ZONE
+        zone: ZoneId = DHAKA_ZONE,
+        includeTime: Boolean = false
     ): String {
+        if (includeTime) {
+            parseDeadlineZonedDateTime(isoString, zone)?.let {
+                return it.format(shortDateTimeFormatter)
+            }
+        }
         val date = parseDeadlineLocalDate(isoString, zone) ?: return "No date"
         return date.format(shortDateFormatter)
     }
 
     fun formatFullDate(
         isoString: String?,
-        zone: ZoneId = DHAKA_ZONE
+        zone: ZoneId = DHAKA_ZONE,
+        includeTime: Boolean = false
     ): String {
+        if (includeTime) {
+            parseDeadlineZonedDateTime(isoString, zone)?.let {
+                return it.format(fullDateTimeFormatter)
+            }
+        }
         val date = parseDeadlineLocalDate(isoString, zone) ?: return "Deadline unavailable"
         return date.format(fullDateFormatter)
     }

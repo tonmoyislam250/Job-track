@@ -88,7 +88,6 @@ class JobRepository(
                 GovtSource.NTRCA -> ntrcaApiClient.fetchNtrcaCirculars()
                 GovtSource.ARMY -> defenseApiClient.fetchArmyCirculars()
                 GovtSource.NAVY -> defenseApiClient.fetchNavyCirculars()
-                GovtSource.AIRFORCE -> defenseApiClient.fetchAirForceCirculars()
                 GovtSource.TELETALK, GovtSource.BSCS -> emptyList()
             }
             AppPreferences.saveGovtSourceOrgs(context, source, circulars)

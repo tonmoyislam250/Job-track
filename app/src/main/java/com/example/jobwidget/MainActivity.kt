@@ -70,7 +70,6 @@ class MainActivity : AppCompatActivity() {
         BSCS("BB eRecruitment (BSCS)", GovtSource.BSCS),
         ARMY("Bangladesh Army", GovtSource.ARMY),
         NAVY("Bangladesh Navy", GovtSource.NAVY),
-        AIRFORCE("Bangladesh Air Force", GovtSource.AIRFORCE),
         ALL("All Govt Portals", null)
     }
 
@@ -649,8 +648,7 @@ class MainActivity : AppCompatActivity() {
                         GovtSource.BPSC,
                         GovtSource.NTRCA,
                         GovtSource.ARMY,
-                        GovtSource.NAVY,
-                        GovtSource.AIRFORCE
+                        GovtSource.NAVY
                     )
                     val results = autoSources.map { s ->
                         async { repository.syncGovtSource(this@MainActivity, s) }

@@ -25,13 +25,6 @@ class DefenseForcesApiClient(
         private const val NAVY_CONTENT_URL = "$NAVY_API_BASE/api/content?type=7"
         private const val NAVY_SITE_URL = "https://joinnavy.navy.mil.bd/"
 
-        private val BAF_CIRCULAR_PAGES = listOf(
-            "Officer" to "https://joinairforce.baf.mil.bd/job-circular/officer",
-            "Airmen" to "https://joinairforce.baf.mil.bd/job-circular/airmen",
-            "MODC" to "https://joinairforce.baf.mil.bd/job-circular/modc",
-            "Civilian" to "https://joinairforce-civ.baf.mil.bd/job-circular"
-        )
-
         private val TR_REGEX = Regex("""<tr[^>]*>([\s\S]*?)</tr>""", RegexOption.IGNORE_CASE)
         private val TD_REGEX = Regex("""<td[^>]*>([\s\S]*?)</td>""", RegexOption.IGNORE_CASE)
         private val HREF_REGEX = Regex("""href="([^"]+)"""", RegexOption.IGNORE_CASE)
@@ -42,15 +35,6 @@ class DefenseForcesApiClient(
 
         private val NAVY_HOME_CIRCULAR_REGEX = Regex(
             """<h3[^>]*>([\s\S]*?)</h3>[\s\S]{0,400}<iframe[^>]+src="([^"]+\.pdf)[^"]*"""",
-            RegexOption.IGNORE_CASE
-        )
-
-        private val BAF_TITLE_REGEX = Regex(
-            """<h2[^>]*class="[^"]*apply-title[^"]*"[^>]*>([\s\S]*?)</h2>([\s\S]{0,1800}?)(?=<h2[^>]*class="[^"]*apply-title|$)""",
-            RegexOption.IGNORE_CASE
-        )
-        private val MEDIA_URL_REGEX = Regex(
-            """(?:https?://[^"'\s<>]+|/[^"'\s<>]+)/job/[^"'\s<>]+\.(?:pdf|png|jpg|jpeg)""",
             RegexOption.IGNORE_CASE
         )
 
@@ -247,39 +231,6 @@ class DefenseForcesApiClient(
             return out
         }
 
-        internal fun parseAirForcePageHtml(
-            html: String,
-            pageUrl: String,
-            categoryTag: String
-        ): List<GovtOrg> {
-            val out = ArrayList<GovtOrg>()
-            val baseOrigin = pageUrl.substringBefore("/job-circular")
-            for (m in BAF_TITLE_REGEX.findAll(html)) {
-                val rawTitle = cleanText(m.groupValues[1]).trim('*', ' ')
-                if (rawTitle.isBlank()) continue
-                val sectionBody = m.groupValues[2]
-                val mediaRaw = MEDIA_URL_REGEX.find(sectionBody)?.value ?: continue
-                val mediaUrl = resolveUrl(baseOrigin, mediaRaw) ?: continue
-
-                out.add(
-                    buildOrg(
-                        key = mediaUrl,
-                        idOffset = 500_000_000,
-                        name = rawTitle,
-                        shortName = "BAF • ${categoryTag.uppercase(Locale.ENGLISH)}",
-                        website = baseOrigin,
-                        publishDateIso = null,
-                        deadlineDateIso = null,
-                        mediaUrl = mediaUrl,
-                        detailUrl = pageUrl,
-                        govtSource = GovtSource.AIRFORCE,
-                        subtitle = "Bangladesh Air Force ($categoryTag)"
-                    )
-                )
-            }
-            return out
-        }
-
         private fun buildOrg(
             key: String,
             idOffset: Int,
@@ -395,26 +346,6 @@ class DefenseForcesApiClient(
         batchJson?.let { appendUnique(parseNavyRunningBatchJson(it)) }
         homeHtml?.let { appendUnique(parseNavyHomeHtml(it)) }
         contentJson?.let { appendUnique(parseNavyContentJson(it)) }
-        combined
-    }
-
-    suspend fun fetchAirForceCirculars(): List<GovtOrg> = withContext(Dispatchers.IO) {
-        val combined = ArrayList<GovtOrg>()
-        val seen = HashSet<String>()
-        var anySuccess = false
-
-        for ((categoryTag, url) in BAF_CIRCULAR_PAGES) {
-            val html = getBodyOrNull(url) ?: continue
-            anySuccess = true
-            for (org in parseAirForcePageHtml(html, url, categoryTag)) {
-                val key = org.advertisementFile ?: org.name
-                if (seen.add(key)) combined.add(org)
-            }
-        }
-
-        if (!anySuccess) {
-            throw IOException("Could not load circulars from joinairforce.baf.mil.bd")
-        }
         combined
     }
 }
