@@ -108,6 +108,10 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
 
         binding.rvPosts.layoutManager = LinearLayoutManager(requireContext())
         binding.rvPosts.adapter = postAdapter
+        binding.scrollDetailSection.setOnTouchListener { v, _ ->
+            v.parent?.requestDisallowInterceptTouchEvent(true)
+            false
+        }
 
         val basePostsBottom = binding.rvPosts.paddingBottom
         val baseScrollBottom = binding.scrollDetailSection.paddingBottom
