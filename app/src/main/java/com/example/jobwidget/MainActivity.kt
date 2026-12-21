@@ -48,6 +48,7 @@ import com.example.jobwidget.databinding.DialogAppDownloadBinding
 import com.example.jobwidget.databinding.DialogAppUpdateBinding
 import com.example.jobwidget.ui.BscsPortalActivity
 import com.example.jobwidget.ui.EdgeToEdgeUtils
+import com.example.jobwidget.ui.LoginActivity
 import com.example.jobwidget.ui.OrgDetailBottomSheet
 import com.example.jobwidget.ui.OrgGridAdapter
 import com.example.jobwidget.ui.PdfViewerActivity
@@ -178,6 +179,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (FirebaseFavoritesSync.currentUser(this) == null &&
+            !FirebaseFavoritesSync.isIncomingEmailLink(this, intent)
+        ) {
+            startActivity(
+                Intent(this, LoginActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                }
+            )
+            finish()
+            return
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         EdgeToEdgeUtils.setup(this, binding.topHeaderBar, binding.bottomNavBar)
@@ -238,7 +250,7 @@ class MainActivity : AppCompatActivity() {
         if (FirebaseFavoritesSync.currentUser(this) != null) {
             lifecycleScope.launch {
                 FirebaseFavoritesSync.syncFromCloud(this@MainActivity)
-                if (currentNavTab == NavTab.FAVORITES) updateUi()
+                applySyncedSettingsUi()
             }
         }
         if (savedInstanceState == null) {
@@ -792,7 +804,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateUi() {
         if (currentNavTab == NavTab.FAVORITES) {
-            val favOrgs = AppPreferences.loadFavoriteOrgs(this, currentSector)
+            val favOrgs = FirebaseFavoritesSync.loadFavoriteOrgs(currentSector)
             val sectorLabel = if (currentSector == JobSector.GOVT) "Govt" else "Private"
             val unitLabel = if (favOrgs.size == 1) "company" else "companies"
             updateGovtSourceUi()
@@ -866,7 +878,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyFilters() {
         val isFavorites = currentNavTab == NavTab.FAVORITES
         val baseList = if (isFavorites) {
-            AppPreferences.loadFavoriteOrgs(this, currentSector)
+            FirebaseFavoritesSync.loadFavoriteOrgs(currentSector)
         } else {
             (if (currentSector == JobSector.GOVT) {
                 filterByGovtSource(allOrgs)
@@ -1087,12 +1099,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applySyncedSettingsUi() {
+        currentIndustryId = AppPreferences.getPrivateIndustryId(this)
+        govtSourceFilter = runCatching {
+            GovtSourceFilter.valueOf(AppPreferences.getGovtSourceFilter(this))
+        }.getOrDefault(GovtSourceFilter.TELETALK)
+        AppPreferences.applySavedTheme(this)
+        updateThemeControlsUi()
+        updateTokenStatusUi()
+        updateSidebarSelectionUi()
+        if (currentSector == JobSector.PRIVATE) {
+            allOrgs = repository.getCachedOrgs(this, JobSector.PRIVATE)
+        }
+        updateUi()
+    }
+
     private fun syncFavoritesNow() {
         lifecycleScope.launch {
             val res = FirebaseFavoritesSync.syncFromCloud(this@MainActivity)
             res.onSuccess {
-                if (currentNavTab == NavTab.FAVORITES) updateUi()
-                Toast.makeText(this@MainActivity, "Favorites synced", Toast.LENGTH_SHORT).show()
+                applySyncedSettingsUi()
+                Toast.makeText(this@MainActivity, "Favorites & settings synced", Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 Toast.makeText(
                     this@MainActivity,
@@ -1106,9 +1133,12 @@ class MainActivity : AppCompatActivity() {
     private fun signOutAccount() {
         lifecycleScope.launch {
             FirebaseFavoritesSync.signOut(this@MainActivity)
-            updateAccountUi()
-            if (currentNavTab == NavTab.FAVORITES) updateUi()
-            Toast.makeText(this@MainActivity, "Signed out", Toast.LENGTH_SHORT).show()
+            startActivity(
+                Intent(this@MainActivity, LoginActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                }
+            )
+            finish()
         }
     }
 

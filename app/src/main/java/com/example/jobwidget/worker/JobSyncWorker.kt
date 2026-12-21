@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.example.jobwidget.data.FirebaseFavoritesSync
 import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobRepository
 import java.util.concurrent.TimeUnit
@@ -20,6 +21,9 @@ class JobSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        if (FirebaseFavoritesSync.currentUser(applicationContext) != null) {
+            FirebaseFavoritesSync.syncFromCloud(applicationContext)
+        }
         val repo = JobRepository()
         val govtResult = repo.syncAllOrgs(applicationContext)
         val bpscResult = repo.syncGovtSource(applicationContext, GovtSource.BPSC)

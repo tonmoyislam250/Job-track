@@ -100,7 +100,7 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
         } ?: JobSector.GOVT
 
         val cachedById = AppPreferences.loadCachedOrgs(requireContext(), sector).associateBy { it.id }
-        val favById = AppPreferences.loadFavoriteOrgs(requireContext(), sector).associateBy { it.id }
+        val favById = FirebaseFavoritesSync.loadFavoriteOrgs(sector).associateBy { it.id }
 
         val requestedIds = arguments?.getIntArray(ARG_ORG_IDS)
         orgList.clear()
@@ -207,12 +207,7 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                 },
                 onFavoriteClick = { post ->
                     val activeOrg = currentOrg ?: return@PostVacancyAdapter
-                    AppPreferences.toggleFavoritePost(requireContext(), activeOrg, post)
-                    val favIds = AppPreferences.getFavoritePostIdsForOrg(
-                        requireContext(),
-                        activeOrg.sector,
-                        activeOrg.id
-                    )
+                    val favIds = FirebaseFavoritesSync.toggleFavoritePostInMemory(activeOrg, post)
                     updatePostsList(activeOrg, favIds)
                     onFavoriteChanged?.invoke()
                     val appCtx = requireContext().applicationContext
@@ -271,13 +266,8 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                     pageBinding.progressPosts.visibility = View.VISIBLE
                     detailsJob = viewLifecycleOwner.lifecycleScope.launch {
                         val updated = repository.loadAllPostVacanciesForOrg(requireContext(), org)
-                        AppPreferences.updateFavoriteOrgSnapshotIfPresent(requireContext(), updated)
-                        val updatedFavIds = AppPreferences.getFavoritePostIdsForOrg(
-                            requireContext(),
-                            updated.sector,
-                            updated.id
-                        )
-                        if (updatedFavIds.isNotEmpty()) {
+                        val updatedFavIds = FirebaseFavoritesSync.updateFavoriteOrgSnapshotInMemoryIfPresent(updated)
+                        if (updatedFavIds != null) {
                             FirebaseFavoritesSync.pushOrgFavoriteToCloud(
                                 requireContext().applicationContext,
                                 updated,
@@ -348,7 +338,7 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                 } else {
                     "POSTS & VACANCIES (${org.posts.size})"
                 }
-                val favIds = AppPreferences.getFavoritePostIdsForOrg(requireContext(), org.sector, org.id)
+                val favIds = FirebaseFavoritesSync.getFavoritePostIdsForOrg(org.sector, org.id)
                 updatePostsList(org, favIds)
 
                 if (hasExtraTabs) {

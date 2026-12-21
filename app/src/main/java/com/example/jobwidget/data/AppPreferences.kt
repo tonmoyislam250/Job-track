@@ -22,7 +22,6 @@ object AppPreferences {
     private const val CACHE_FILE_NAME = "cached_orgs_v1.json"
     private const val BPSC_CACHE_FILE_NAME = "cached_bpsc_orgs_v1.json"
     private const val BSCS_CACHE_FILE_NAME = "cached_bscs_orgs_v1.json"
-    private const val FAVORITES_FILE_NAME = "favorite_orgs_v1.json"
 
     private fun privateCacheFileName(industryId: Int): String = "cached_private_orgs_ind_${industryId}_v1.json"
     private fun privateSyncKey(industryId: Int): String = "${KEY_LAST_PRIVATE_SYNC_MS}_ind_$industryId"
@@ -35,47 +34,39 @@ object AppPreferences {
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6ODczNjg1LCJuYW1lIjoiVG9ubW95IiwiZW1haWwiOiJ0b25tb3lrOTgzQGdtYWlsLmNvbSIsInBob25lX251bWJlciI6Ijg4MDEzMDQ3MTM1MDUiLCJ1c2VyX25hbWUiOm51bGwsImlzX2FjdGl2ZSI6dHJ1ZSwiaXNfc3RhZmYiOmZhbHNlLCJpc19wcmVtaXVtIjp0cnVlLCJwcm9maWxlX3ZlcmlmaWVkIjpmYWxzZSwidXNlcl90eXBlIjoxLCJqb2Jfc2Vla2VyX2lkIjoiOEVFSFQwRklYRiIsImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJwaG9uZV92ZXJpZmllZCI6dHJ1ZSwicGFja2FnZV9leHBpcmVkX2F0IjoiMjAyNy0wMy0yOVQxNzo1OTo1OS45OTlaIiwiaXNfZ292dF9yZWNydWl0ZXIiOmZhbHNlLCJpc19wcml2YXRlX3JlY3J1aXRlciI6ZmFsc2UsImlzX2dvb2dsZSI6dHJ1ZSwiaXNfZmFjZWJvb2siOmZhbHNlLCJpc19saW5rZWRfaW4iOmZhbHNlLCJpc19yZWNydWl0ZXJfc3RhZmYiOmZhbHNlLCJpc19zdXBlcl9hZG1pbiI6ZmFsc2UsImlzX2FkbWluIjpmYWxzZSwiaXNfbWFuYWdlciI6ZmFsc2UsImlhdCI6MTc5NTU4ODI5OSwiZXhwIjoxNzk2MTkzMDk5fQ.MG4KjU-AzXpckrIWpFU5HnyX84PdxYMtBxMZ1yHWDUI"
 
     fun getToken(context: Context): String {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_BEARER_TOKEN, DEFAULT_BEARER_TOKEN) ?: DEFAULT_BEARER_TOKEN
+        return FirebaseFavoritesSync.memoryToken ?: DEFAULT_BEARER_TOKEN
     }
 
     fun saveToken(context: Context, token: String) {
         val extracted = JwtUtils.extractJwtToken(token)
         val cleaned = extracted ?: token.trim().removePrefix("Bearer ").trim()
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_BEARER_TOKEN, cleaned)
-            .apply()
+        FirebaseFavoritesSync.memoryToken = cleaned.ifBlank { null }
+        FirebaseFavoritesSync.pushSettingsInBackground(context)
     }
 
     fun resetDefaultToken(context: Context) {
-        saveToken(context, DEFAULT_BEARER_TOKEN)
+        FirebaseFavoritesSync.memoryToken = null
+        FirebaseFavoritesSync.pushSettingsInBackground(context)
     }
 
     fun getPrivateIndustryId(context: Context): Int {
-        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getInt(KEY_PRIVATE_INDUSTRY_ID, BdjobsIndustries.DEFAULT_INDUSTRY_ID)
+        val raw = FirebaseFavoritesSync.memoryPrivateIndustryId ?: BdjobsIndustries.DEFAULT_INDUSTRY_ID
         return BdjobsIndustries.findById(raw).id
     }
 
     fun setPrivateIndustryId(context: Context, industryId: Int) {
         val resolved = BdjobsIndustries.findById(industryId).id
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_PRIVATE_INDUSTRY_ID, resolved)
-            .apply()
+        FirebaseFavoritesSync.memoryPrivateIndustryId = resolved
+        FirebaseFavoritesSync.pushSettingsInBackground(context)
     }
 
     fun getGovtSourceFilter(context: Context): String {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_GOVT_SOURCE_FILTER, GovtSource.TELETALK.name) ?: GovtSource.TELETALK.name
+        return FirebaseFavoritesSync.memoryGovtSourceFilter ?: GovtSource.TELETALK.name
     }
 
     fun setGovtSourceFilter(context: Context, filterName: String) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_GOVT_SOURCE_FILTER, filterName)
-            .apply()
+        FirebaseFavoritesSync.memoryGovtSourceFilter = filterName
+        FirebaseFavoritesSync.pushSettingsInBackground(context)
     }
 
     fun getLastSyncMs(
@@ -134,16 +125,13 @@ object AppPreferences {
     }
 
     fun getThemeMode(context: Context): String {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_THEME_MODE, THEME_SYSTEM) ?: THEME_SYSTEM
+        return FirebaseFavoritesSync.memoryThemeMode ?: THEME_SYSTEM
     }
 
     fun setThemeMode(context: Context, mode: String) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_THEME_MODE, mode)
-            .apply()
+        FirebaseFavoritesSync.memoryThemeMode = mode
         applyTheme(mode)
+        FirebaseFavoritesSync.pushSettingsInBackground(context)
     }
 
     fun applySavedTheme(context: Context) {
@@ -343,24 +331,6 @@ object AppPreferences {
         }
     }
 
-    internal data class FavoriteOrgRecord(
-        val org: GovtOrg,
-        val favoritePostIds: MutableSet<Int>
-    )
-
-    fun getActiveFirebaseUid(context: Context): String? {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_ACTIVE_FIREBASE_UID, null)
-            ?.takeIf { it.isNotBlank() }
-    }
-
-    fun setActiveFirebaseUid(context: Context, uid: String?) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_ACTIVE_FIREBASE_UID, uid)
-            .apply()
-    }
-
     fun getPendingEmailLink(context: Context): String? {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_PENDING_EMAIL_LINK, null)
@@ -372,118 +342,6 @@ object AppPreferences {
             .edit()
             .putString(KEY_PENDING_EMAIL_LINK, email)
             .apply()
-    }
-
-    private fun favoritesFileName(context: Context): String {
-        val uid = getActiveFirebaseUid(context)
-        return if (uid.isNullOrBlank()) {
-            FAVORITES_FILE_NAME
-        } else {
-            val safeUid = uid.replace(Regex("[^a-zA-Z0-9_-]"), "_")
-            "favorite_orgs_${safeUid}_v1.json"
-        }
-    }
-
-    private fun readFavoriteRecords(context: Context): MutableList<FavoriteOrgRecord> {
-        val file = File(context.filesDir, favoritesFileName(context))
-        if (!file.exists()) return mutableListOf()
-        return try {
-            val arr = JSONArray(file.readText())
-            val list = ArrayList<FavoriteOrgRecord>(arr.length())
-            for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                val org = jsonToOrg(obj, JobSector.GOVT, GovtSource.TELETALK)
-                val favArr = obj.optJSONArray("favoritePostIds") ?: JSONArray()
-                val favIds = LinkedHashSet<Int>()
-                for (j in 0 until favArr.length()) {
-                    favIds.add(favArr.getInt(j))
-                }
-                if (favIds.isNotEmpty()) {
-                    list.add(FavoriteOrgRecord(org, favIds))
-                }
-            }
-            list
-        } catch (_: Exception) {
-            mutableListOf()
-        }
-    }
-
-    private fun writeFavoriteRecords(context: Context, records: List<FavoriteOrgRecord>) {
-        val jsonArray = JSONArray()
-        for (record in records) {
-            if (record.favoritePostIds.isEmpty()) continue
-            val obj = orgToJson(record.org)
-            val favArr = JSONArray()
-            for (id in record.favoritePostIds) {
-                favArr.put(id)
-            }
-            obj.put("favoritePostIds", favArr)
-            jsonArray.put(obj)
-        }
-        File(context.filesDir, favoritesFileName(context)).writeText(jsonArray.toString())
-    }
-
-    internal fun getAllFavoriteRecords(context: Context): List<FavoriteOrgRecord> {
-        return readFavoriteRecords(context)
-    }
-
-    internal fun replaceAllFavoriteRecords(context: Context, records: List<FavoriteOrgRecord>) {
-        writeFavoriteRecords(context, records)
-    }
-
-    fun getFavoritePostIdsForOrg(context: Context, sector: JobSector, orgId: Int): Set<Int> {
-        val record = readFavoriteRecords(context).firstOrNull {
-            it.org.sector == sector && it.org.id == orgId
-        }
-        return record?.favoritePostIds?.toSet() ?: emptySet()
-    }
-
-    fun toggleFavoritePost(context: Context, org: GovtOrg, post: JobPost): Boolean {
-        val records = readFavoriteRecords(context)
-        val existingIdx = records.indexOfFirst { it.org.sector == org.sector && it.org.id == org.id }
-        val nowFavorite: Boolean
-        if (existingIdx >= 0) {
-            val existing = records[existingIdx]
-            if (existing.favoritePostIds.contains(post.id)) {
-                existing.favoritePostIds.remove(post.id)
-                nowFavorite = false
-                if (existing.favoritePostIds.isEmpty()) {
-                    records.removeAt(existingIdx)
-                } else {
-                    records[existingIdx] = existing.copy(org = org)
-                }
-            } else {
-                existing.favoritePostIds.add(post.id)
-                nowFavorite = true
-                records[existingIdx] = existing.copy(org = org)
-            }
-        } else {
-            records.add(FavoriteOrgRecord(org = org, favoritePostIds = linkedSetOf(post.id)))
-            nowFavorite = true
-        }
-        writeFavoriteRecords(context, records)
-        return nowFavorite
-    }
-
-    fun updateFavoriteOrgSnapshotIfPresent(context: Context, org: GovtOrg) {
-        val records = readFavoriteRecords(context)
-        val idx = records.indexOfFirst { it.org.sector == org.sector && it.org.id == org.id }
-        if (idx >= 0) {
-            records[idx] = records[idx].copy(org = org)
-            writeFavoriteRecords(context, records)
-        }
-    }
-
-    fun loadFavoriteOrgs(context: Context, sector: JobSector): List<GovtOrg> {
-        return readFavoriteRecords(context)
-            .filter { it.org.sector == sector && it.favoritePostIds.isNotEmpty() }
-            .map { it.org }
-    }
-
-    fun loadFavoriteOrgById(context: Context, sector: JobSector, orgId: Int): GovtOrg? {
-        return readFavoriteRecords(context)
-            .firstOrNull { it.org.sector == sector && it.org.id == orgId }
-            ?.org
     }
 }
 
