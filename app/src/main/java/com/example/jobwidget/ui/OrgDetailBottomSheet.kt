@@ -20,42 +20,55 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.PagerSnapHelper
+import androidx.recyclerview.widget.RecyclerView
 import com.example.jobwidget.R
 import com.example.jobwidget.data.AppPreferences
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.GovtOrg
 import com.example.jobwidget.data.GovtSource
+import com.example.jobwidget.data.JobPost
 import com.example.jobwidget.data.JobRepository
 import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.databinding.BottomSheetOrgDetailBinding
+import com.example.jobwidget.databinding.BottomSheetOrgDetailPagerBinding
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class OrgDetailBottomSheet : BottomSheetDialogFragment() {
 
     private enum class DetailTab { POSTS, RESPONSIBILITIES, REQUIREMENTS }
 
-    private var _binding: BottomSheetOrgDetailBinding? = null
+    private var _binding: BottomSheetOrgDetailPagerBinding? = null
     private val binding get() = _binding!!
 
     private val repository = JobRepository()
-    private lateinit var postAdapter: PostVacancyAdapter
-    private var currentOrg: GovtOrg? = null
-    private var activeTab: DetailTab = DetailTab.POSTS
+    private val orgList = mutableListOf<GovtOrg>()
+    private var bottomInsetPx: Int = 0
 
     var onOrgUpdated: ((GovtOrg) -> Unit)? = null
+    var onFavoriteChanged: (() -> Unit)? = null
 
     companion object {
         private const val ARG_ORG_ID = "arg_org_id"
         private const val ARG_SECTOR = "arg_sector"
+        private const val ARG_ORG_IDS = "arg_org_ids"
 
-        fun newInstance(orgId: Int, sector: JobSector = JobSector.GOVT): OrgDetailBottomSheet {
+        fun newInstance(
+            orgId: Int,
+            sector: JobSector = JobSector.GOVT,
+            orgIds: IntArray? = null
+        ): OrgDetailBottomSheet {
             return OrgDetailBottomSheet().apply {
                 arguments = Bundle().apply {
                     putInt(ARG_ORG_ID, orgId)
                     putString(ARG_SECTOR, sector.name)
+                    if (orgIds != null && orgIds.isNotEmpty()) {
+                        putIntArray(ARG_ORG_IDS, orgIds)
+                    }
                 }
             }
         }
@@ -66,7 +79,7 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = BottomSheetOrgDetailBinding.inflate(inflater, container, false)
+        _binding = BottomSheetOrgDetailPagerBinding.inflate(inflater, container, false)
         return binding.root
     }
 
@@ -84,233 +97,362 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
         val sector = arguments?.getString(ARG_SECTOR)?.let {
             runCatching { JobSector.valueOf(it) }.getOrNull()
         } ?: JobSector.GOVT
-        val org = AppPreferences.loadCachedOrgs(requireContext(), sector).firstOrNull { it.id == orgId }
-        if (org == null) {
+
+        val cachedById = AppPreferences.loadCachedOrgs(requireContext(), sector).associateBy { it.id }
+        val favById = AppPreferences.loadFavoriteOrgs(requireContext(), sector).associateBy { it.id }
+
+        val requestedIds = arguments?.getIntArray(ARG_ORG_IDS)
+        orgList.clear()
+        if (requestedIds != null && requestedIds.isNotEmpty()) {
+            for (id in requestedIds) {
+                val resolved = cachedById[id] ?: favById[id] ?: continue
+                orgList.add(resolved)
+            }
+        }
+        if (orgList.isEmpty()) {
+            val single = cachedById[orgId] ?: favById[orgId]
+            if (single != null) {
+                orgList.add(single)
+            }
+        }
+        if (orgList.isEmpty()) {
             dismissAllowingStateLoss()
             return
         }
-        currentOrg = org
 
-        postAdapter = PostVacancyAdapter(
-            onPostClick = { post ->
-                val postPdf = DeadlineUtils.formatMediaUrl(post.advertisementFile) ?: currentOrg?.circularPdfUrl
-                if (postPdf != null) {
-                    openPdfInApp(postPdf, post.jobTitle, currentOrg?.displayShortName ?: "GOVT")
-                } else {
-                    val site = post.applicationSite ?: currentOrg?.applicationSite
-                    if (site != null) openUrl(site)
-                }
-            },
-            onPostLongClick = { post ->
-                copyToClipboard("Post name", post.jobTitle)
-            }
-        )
+        val initialIndex = orgList.indexOfFirst { it.id == orgId }.coerceAtLeast(0)
 
-        binding.rvPosts.layoutManager = LinearLayoutManager(requireContext())
-        binding.rvPosts.adapter = postAdapter
-        binding.scrollDetailSection.setOnTouchListener { v, _ ->
-            v.parent?.requestDisallowInterceptTouchEvent(true)
-            false
-        }
-
-        val basePostsBottom = binding.rvPosts.paddingBottom
-        val baseScrollBottom = binding.scrollDetailSection.paddingBottom
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
-            val bottomInset = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
-            binding.rvPosts.setPadding(
-                binding.rvPosts.paddingLeft,
-                binding.rvPosts.paddingTop,
-                binding.rvPosts.paddingRight,
-                basePostsBottom + bottomInset
-            )
-            binding.scrollDetailSection.setPadding(
-                binding.scrollDetailSection.paddingLeft,
-                binding.scrollDetailSection.paddingTop,
-                binding.scrollDetailSection.paddingRight,
-                baseScrollBottom + bottomInset
-            )
+            bottomInsetPx = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
             insets
         }
 
-        binding.tvPostsHeader.setOnClickListener { selectTab(DetailTab.POSTS) }
-        binding.tabDetailResponsibilities.setOnClickListener { selectTab(DetailTab.RESPONSIBILITIES) }
-        binding.tabDetailRequirements.setOnClickListener { selectTab(DetailTab.REQUIREMENTS) }
+        val layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        val snapHelper = PagerSnapHelper()
+        val pagerAdapter = OrgDetailPageAdapter()
 
-        renderOrg(org)
+        binding.rvOrgDetailPager.layoutManager = layoutManager
+        binding.rvOrgDetailPager.adapter = pagerAdapter
+        snapHelper.attachToRecyclerView(binding.rvOrgDetailPager)
 
-        val needsDetailsFetch = if (org.sector == JobSector.PRIVATE) {
-            org.posts.any {
-                !it.detailsLoaded ||
-                    (it.responsibilitiesText.isNullOrBlank() && it.requirementsText.isNullOrBlank())
-            }
-        } else {
-            org.posts.any { !it.detailsLoaded }
-        }
-        if (needsDetailsFetch) {
-            binding.progressPosts.visibility = View.VISIBLE
-            viewLifecycleOwner.lifecycleScope.launch {
-                val updated = repository.loadAllPostVacanciesForOrg(requireContext(), org)
-                currentOrg = updated
-                if (_binding != null) {
-                    binding.progressPosts.visibility = View.GONE
-                    renderOrg(updated)
+        binding.tvSwipeHint.visibility = if (orgList.size > 1) View.VISIBLE else View.GONE
+        updatePositionIndicator(initialIndex)
+
+        binding.rvOrgDetailPager.scrollToPosition(initialIndex)
+
+        binding.rvOrgDetailPager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val snapView = snapHelper.findSnapView(layoutManager) ?: return
+                val pos = layoutManager.getPosition(snapView)
+                if (pos != RecyclerView.NO_POSITION) {
+                    updatePositionIndicator(pos)
                 }
-                onOrgUpdated?.invoke(updated)
             }
-        }
+        })
     }
 
-    private fun renderOrg(org: GovtOrg) {
-        binding.tvDetailShortName.text = org.displayShortName
-        binding.tvDetailOrgName.text = org.name
-        binding.tvDetailOrgName.setOnLongClickListener {
-            copyToClipboard("Org name", org.name)
-            true
-        }
+    private fun updatePositionIndicator(position: Int) {
+        if (_binding == null || orgList.isEmpty()) return
+        val clamped = position.coerceIn(0, orgList.lastIndex)
+        binding.tvPagerPosition.text = "${clamped + 1} / ${orgList.size}"
+    }
 
-        val subtitle = if (org.sector == JobSector.PRIVATE) {
-            listOfNotNull(
-                org.ageText?.let { if (it.contains("age", true)) it else "Age $it" },
-                org.locationText,
-                org.experienceText
-            ).joinToString(" • ")
-        } else {
-            org.nameBn?.trim().orEmpty()
-        }
+    private inner class OrgDetailPageAdapter : RecyclerView.Adapter<OrgDetailPageAdapter.PageViewHolder>() {
 
-        if (subtitle.isNotEmpty()) {
-            binding.tvDetailOrgNameBn.visibility = View.VISIBLE
-            binding.tvDetailOrgNameBn.text = subtitle
-            binding.tvDetailOrgNameBn.setOnLongClickListener {
-                val label = if (org.sector == JobSector.PRIVATE) "Job info" else "Org name (BN)"
-                copyToClipboard(label, subtitle)
-                true
-            }
-        } else {
-            binding.tvDetailOrgNameBn.visibility = View.GONE
-            binding.tvDetailOrgNameBn.setOnLongClickListener(null)
-        }
-
-        val showTime = org.sector == JobSector.GOVT && org.govtSource == GovtSource.TELETALK
-        val fullDate = DeadlineUtils.formatFullDate(org.deadlineDateIso, includeTime = showTime)
-        val badge = DeadlineUtils.formatDaysLeftBadge(org.deadlineDateIso)
-        binding.tvDetailDeadline.text = "Deadline: $fullDate • $badge"
-
-        val hasResponsibilities = org.posts.any { !it.responsibilitiesText.isNullOrBlank() }
-        val hasRequirements = org.posts.any { !it.requirementsText.isNullOrBlank() }
-        val hasExtraTabs = hasResponsibilities || hasRequirements
-
-        binding.tvPostsHeader.text = if (hasExtraTabs) {
-            "Posts & Vacancies (${org.posts.size})"
-        } else {
-            "POSTS & VACANCIES (${org.posts.size})"
-        }
-        postAdapter.submitList(JobRepository.sortPostsByVacancyDescending(org.posts))
-
-        if (hasExtraTabs) {
-            binding.tabDetailResponsibilities.visibility = if (hasResponsibilities) View.VISIBLE else View.GONE
-            binding.tabDetailRequirements.visibility = if (hasRequirements) View.VISIBLE else View.GONE
-
-            if (activeTab == DetailTab.RESPONSIBILITIES && !hasResponsibilities) {
-                activeTab = DetailTab.POSTS
-            } else if (activeTab == DetailTab.REQUIREMENTS && !hasRequirements) {
-                activeTab = DetailTab.POSTS
-            }
-        } else {
-            binding.tabDetailResponsibilities.visibility = View.GONE
-            binding.tabDetailRequirements.visibility = View.GONE
-            activeTab = DetailTab.POSTS
-        }
-        renderActiveTab(hasExtraTabs)
-
-        val pdfUrl = org.circularPdfUrl
-        if (org.sector == JobSector.PRIVATE && pdfUrl == null) {
-            binding.btnOpenCircular.visibility = View.GONE
-        } else {
-            binding.btnOpenCircular.visibility = View.VISIBLE
-            binding.btnOpenCircular.isEnabled = pdfUrl != null
-            binding.btnOpenCircular.alpha = if (pdfUrl != null) 1f else 0.5f
-            binding.btnOpenCircular.setOnClickListener {
-                if (pdfUrl != null) {
-                    openPdfInApp(pdfUrl, "Job Circular", org.displayShortName)
-                } else {
-                    Toast.makeText(requireContext(), "No circular PDF listed", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-
-        val portalUrl = normalizeExternalUrl(org.applicationSite ?: org.website)
-        binding.btnApplyOnline.isEnabled = portalUrl != null
-        binding.btnApplyOnline.alpha = if (portalUrl != null) 1f else 0.5f
-        binding.btnApplyOnline.setOnClickListener {
-            if (portalUrl != null) {
-                openUrl(portalUrl)
-            }
-        }
-        binding.btnApplyOnline.setOnLongClickListener {
-            if (portalUrl != null) {
-                copyToClipboard("Portal URL", portalUrl)
-                true
-            } else {
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageViewHolder {
+            val pageBinding = BottomSheetOrgDetailBinding.inflate(
+                LayoutInflater.from(parent.context),
+                parent,
                 false
+            )
+            return PageViewHolder(pageBinding)
+        }
+
+        override fun getItemCount(): Int = orgList.size
+
+        override fun onBindViewHolder(holder: PageViewHolder, position: Int) {
+            holder.bind(orgList[position], position)
+        }
+
+        override fun onViewRecycled(holder: PageViewHolder) {
+            super.onViewRecycled(holder)
+            holder.cancelPendingDetails()
+        }
+
+        inner class PageViewHolder(
+            private val pageBinding: BottomSheetOrgDetailBinding
+        ) : RecyclerView.ViewHolder(pageBinding.root) {
+
+            private val basePostsBottom = pageBinding.rvPosts.paddingBottom
+            private val baseScrollBottom = pageBinding.scrollDetailSection.paddingBottom
+            private var currentOrg: GovtOrg? = null
+            private var activeTab: DetailTab = DetailTab.POSTS
+            private var detailsJob: Job? = null
+            private var boundOrgId: Int = -1
+
+            private val postAdapter = PostVacancyAdapter(
+                onPostClick = { post ->
+                    val postPdf = DeadlineUtils.formatMediaUrl(post.advertisementFile)
+                        ?: currentOrg?.circularPdfUrl
+                    if (postPdf != null) {
+                        openPdfInApp(postPdf, post.jobTitle, currentOrg?.displayShortName ?: "GOVT")
+                    } else {
+                        val site = post.applicationSite ?: currentOrg?.applicationSite
+                        if (site != null) openUrl(site)
+                    }
+                },
+                onPostLongClick = { post ->
+                    copyToClipboard("Post name", post.jobTitle)
+                },
+                onFavoriteClick = { post ->
+                    val activeOrg = currentOrg ?: return@PostVacancyAdapter
+                    AppPreferences.toggleFavoritePost(requireContext(), activeOrg, post)
+                    val favIds = AppPreferences.getFavoritePostIdsForOrg(
+                        requireContext(),
+                        activeOrg.sector,
+                        activeOrg.id
+                    )
+                    updatePostsList(activeOrg, favIds)
+                    onFavoriteChanged?.invoke()
+                }
+            )
+
+            init {
+                pageBinding.rvPosts.layoutManager = LinearLayoutManager(pageBinding.root.context)
+                pageBinding.rvPosts.adapter = postAdapter
+
+                pageBinding.tvPostsHeader.setOnClickListener { selectTab(DetailTab.POSTS) }
+                pageBinding.tabDetailResponsibilities.setOnClickListener { selectTab(DetailTab.RESPONSIBILITIES) }
+                pageBinding.tabDetailRequirements.setOnClickListener { selectTab(DetailTab.REQUIREMENTS) }
+            }
+
+            fun cancelPendingDetails() {
+                detailsJob?.cancel()
+                detailsJob = null
+            }
+
+            fun bind(org: GovtOrg, position: Int) {
+                cancelPendingDetails()
+                boundOrgId = org.id
+                currentOrg = org
+                activeTab = DetailTab.POSTS
+
+                pageBinding.rvPosts.setPadding(
+                    pageBinding.rvPosts.paddingLeft,
+                    pageBinding.rvPosts.paddingTop,
+                    pageBinding.rvPosts.paddingRight,
+                    basePostsBottom + bottomInsetPx
+                )
+                pageBinding.scrollDetailSection.setPadding(
+                    pageBinding.scrollDetailSection.paddingLeft,
+                    pageBinding.scrollDetailSection.paddingTop,
+                    pageBinding.scrollDetailSection.paddingRight,
+                    baseScrollBottom + bottomInsetPx
+                )
+
+                renderOrg(org)
+
+                val needsDetailsFetch = if (org.sector == JobSector.PRIVATE) {
+                    org.posts.any {
+                        !it.detailsLoaded ||
+                            (it.responsibilitiesText.isNullOrBlank() && it.requirementsText.isNullOrBlank())
+                    }
+                } else {
+                    org.posts.any { !it.detailsLoaded }
+                }
+
+                if (needsDetailsFetch) {
+                    pageBinding.progressPosts.visibility = View.VISIBLE
+                    detailsJob = viewLifecycleOwner.lifecycleScope.launch {
+                        val updated = repository.loadAllPostVacanciesForOrg(requireContext(), org)
+                        AppPreferences.updateFavoriteOrgSnapshotIfPresent(requireContext(), updated)
+                        if (position in orgList.indices && orgList[position].id == updated.id) {
+                            orgList[position] = updated
+                        }
+                        onOrgUpdated?.invoke(updated)
+                        if (_binding != null && boundOrgId == updated.id) {
+                            currentOrg = updated
+                            pageBinding.progressPosts.visibility = View.GONE
+                            renderOrg(updated)
+                        }
+                    }
+                } else {
+                    pageBinding.progressPosts.visibility = View.GONE
+                }
+            }
+
+            private fun updatePostsList(org: GovtOrg, favIds: Set<Int>) {
+                postAdapter.updateFavoritePostIds(favIds)
+                postAdapter.submitList(sortPostsWithFavoritesFirst(org.posts, favIds))
+            }
+
+            private fun renderOrg(org: GovtOrg) {
+                pageBinding.tvDetailShortName.text = org.displayShortName
+                pageBinding.tvDetailOrgName.text = org.name
+                pageBinding.tvDetailOrgName.setOnLongClickListener {
+                    copyToClipboard("Org name", org.name)
+                    true
+                }
+
+                val subtitle = if (org.sector == JobSector.PRIVATE) {
+                    listOfNotNull(
+                        org.ageText?.let { if (it.contains("age", true)) it else "Age $it" },
+                        org.locationText,
+                        org.experienceText
+                    ).joinToString(" • ")
+                } else {
+                    org.nameBn?.trim().orEmpty()
+                }
+
+                if (subtitle.isNotEmpty()) {
+                    pageBinding.tvDetailOrgNameBn.visibility = View.VISIBLE
+                    pageBinding.tvDetailOrgNameBn.text = subtitle
+                    pageBinding.tvDetailOrgNameBn.setOnLongClickListener {
+                        val label = if (org.sector == JobSector.PRIVATE) "Job info" else "Org name (BN)"
+                        copyToClipboard(label, subtitle)
+                        true
+                    }
+                } else {
+                    pageBinding.tvDetailOrgNameBn.visibility = View.GONE
+                    pageBinding.tvDetailOrgNameBn.setOnLongClickListener(null)
+                }
+
+                val showTime = org.sector == JobSector.GOVT && org.govtSource == GovtSource.TELETALK
+                val fullDate = DeadlineUtils.formatFullDate(org.deadlineDateIso, includeTime = showTime)
+                val badge = DeadlineUtils.formatDaysLeftBadge(org.deadlineDateIso)
+                pageBinding.tvDetailDeadline.text = "Deadline: $fullDate • $badge"
+
+                val hasResponsibilities = org.posts.any { !it.responsibilitiesText.isNullOrBlank() }
+                val hasRequirements = org.posts.any { !it.requirementsText.isNullOrBlank() }
+                val hasExtraTabs = hasResponsibilities || hasRequirements
+
+                pageBinding.tvPostsHeader.text = if (hasExtraTabs) {
+                    "Posts & Vacancies (${org.posts.size})"
+                } else {
+                    "POSTS & VACANCIES (${org.posts.size})"
+                }
+                val favIds = AppPreferences.getFavoritePostIdsForOrg(requireContext(), org.sector, org.id)
+                updatePostsList(org, favIds)
+
+                if (hasExtraTabs) {
+                    pageBinding.tabDetailResponsibilities.visibility =
+                        if (hasResponsibilities) View.VISIBLE else View.GONE
+                    pageBinding.tabDetailRequirements.visibility =
+                        if (hasRequirements) View.VISIBLE else View.GONE
+
+                    if (activeTab == DetailTab.RESPONSIBILITIES && !hasResponsibilities) {
+                        activeTab = DetailTab.POSTS
+                    } else if (activeTab == DetailTab.REQUIREMENTS && !hasRequirements) {
+                        activeTab = DetailTab.POSTS
+                    }
+                } else {
+                    pageBinding.tabDetailResponsibilities.visibility = View.GONE
+                    pageBinding.tabDetailRequirements.visibility = View.GONE
+                    activeTab = DetailTab.POSTS
+                }
+                renderActiveTab(hasExtraTabs)
+
+                val pdfUrl = org.circularPdfUrl
+                if (org.sector == JobSector.PRIVATE && pdfUrl == null) {
+                    pageBinding.btnOpenCircular.visibility = View.GONE
+                } else {
+                    pageBinding.btnOpenCircular.visibility = View.VISIBLE
+                    pageBinding.btnOpenCircular.isEnabled = pdfUrl != null
+                    pageBinding.btnOpenCircular.alpha = if (pdfUrl != null) 1f else 0.5f
+                    pageBinding.btnOpenCircular.setOnClickListener {
+                        if (pdfUrl != null) {
+                            openPdfInApp(pdfUrl, "Job Circular", org.displayShortName)
+                        } else {
+                            Toast.makeText(requireContext(), "No circular PDF listed", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+
+                val portalUrl = normalizeExternalUrl(org.applicationSite ?: org.website)
+                pageBinding.btnApplyOnline.isEnabled = portalUrl != null
+                pageBinding.btnApplyOnline.alpha = if (portalUrl != null) 1f else 0.5f
+                pageBinding.btnApplyOnline.setOnClickListener {
+                    if (portalUrl != null) {
+                        openUrl(portalUrl)
+                    }
+                }
+                pageBinding.btnApplyOnline.setOnLongClickListener {
+                    if (portalUrl != null) {
+                        copyToClipboard("Portal URL", portalUrl)
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+
+            private fun selectTab(tab: DetailTab) {
+                if (activeTab == tab) return
+                val org = currentOrg ?: return
+                val hasExtraTabs = org.posts.any {
+                    !it.responsibilitiesText.isNullOrBlank() || !it.requirementsText.isNullOrBlank()
+                }
+                if (!hasExtraTabs && tab != DetailTab.POSTS) return
+                activeTab = tab
+                renderActiveTab(hasExtraTabs, animate = true)
+            }
+
+            private fun renderActiveTab(hasExtraTabs: Boolean, animate: Boolean = false) {
+                val ctx = context ?: return
+                if (hasExtraTabs) {
+                    styleTab(pageBinding.tvPostsHeader, activeTab == DetailTab.POSTS)
+                    styleTab(pageBinding.tabDetailResponsibilities, activeTab == DetailTab.RESPONSIBILITIES)
+                    styleTab(pageBinding.tabDetailRequirements, activeTab == DetailTab.REQUIREMENTS)
+                } else {
+                    pageBinding.tvPostsHeader.background = null
+                    pageBinding.tvPostsHeader.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_secondary))
+                    pageBinding.tvPostsHeader.setTypeface(null, Typeface.BOLD)
+                }
+
+                val org = currentOrg ?: return
+                val targetView: View = when (activeTab) {
+                    DetailTab.POSTS -> {
+                        pageBinding.rvPosts.visibility = View.VISIBLE
+                        pageBinding.scrollDetailSection.visibility = View.GONE
+                        pageBinding.rvPosts
+                    }
+                    DetailTab.RESPONSIBILITIES -> {
+                        pageBinding.rvPosts.visibility = View.GONE
+                        pageBinding.scrollDetailSection.visibility = View.VISIBLE
+                        pageBinding.tvDetailSectionBody.text =
+                            buildSectionText(org.posts) { it.responsibilitiesText }
+                        pageBinding.scrollDetailSection.scrollTo(0, 0)
+                        pageBinding.scrollDetailSection
+                    }
+                    DetailTab.REQUIREMENTS -> {
+                        pageBinding.rvPosts.visibility = View.GONE
+                        pageBinding.scrollDetailSection.visibility = View.VISIBLE
+                        pageBinding.tvDetailSectionBody.text =
+                            buildSectionText(org.posts) { it.requirementsText }
+                        pageBinding.scrollDetailSection.scrollTo(0, 0)
+                        pageBinding.scrollDetailSection
+                    }
+                }
+                if (animate) {
+                    targetView.alpha = 0f
+                    targetView.animate().alpha(1f).setDuration(160L).start()
+                }
             }
         }
     }
 
-    private fun selectTab(tab: DetailTab) {
-        if (activeTab == tab) return
-        val org = currentOrg ?: return
-        val hasExtraTabs = org.posts.any {
-            !it.responsibilitiesText.isNullOrBlank() || !it.requirementsText.isNullOrBlank()
-        }
-        if (!hasExtraTabs && tab != DetailTab.POSTS) return
-        activeTab = tab
-        renderActiveTab(hasExtraTabs, animate = true)
-    }
-
-    private fun renderActiveTab(hasExtraTabs: Boolean, animate: Boolean = false) {
-        val ctx = context ?: return
-        if (hasExtraTabs) {
-            styleTab(binding.tvPostsHeader, activeTab == DetailTab.POSTS)
-            styleTab(binding.tabDetailResponsibilities, activeTab == DetailTab.RESPONSIBILITIES)
-            styleTab(binding.tabDetailRequirements, activeTab == DetailTab.REQUIREMENTS)
-        } else {
-            binding.tvPostsHeader.background = null
-            binding.tvPostsHeader.setTextColor(ContextCompat.getColor(ctx, R.color.cf_text_secondary))
-            binding.tvPostsHeader.setTypeface(null, Typeface.BOLD)
-        }
-
-        val org = currentOrg ?: return
-        val targetView: View = when (activeTab) {
-            DetailTab.POSTS -> {
-                binding.rvPosts.visibility = View.VISIBLE
-                binding.scrollDetailSection.visibility = View.GONE
-                binding.rvPosts
-            }
-            DetailTab.RESPONSIBILITIES -> {
-                binding.rvPosts.visibility = View.GONE
-                binding.scrollDetailSection.visibility = View.VISIBLE
-                binding.tvDetailSectionBody.text = buildSectionText(org.posts) { it.responsibilitiesText }
-                binding.scrollDetailSection.scrollTo(0, 0)
-                binding.scrollDetailSection
-            }
-            DetailTab.REQUIREMENTS -> {
-                binding.rvPosts.visibility = View.GONE
-                binding.scrollDetailSection.visibility = View.VISIBLE
-                binding.tvDetailSectionBody.text = buildSectionText(org.posts) { it.requirementsText }
-                binding.scrollDetailSection.scrollTo(0, 0)
-                binding.scrollDetailSection
-            }
-        }
-        if (animate) {
-            targetView.alpha = 0f
-            targetView.animate().alpha(1f).setDuration(160L).start()
-        }
+    private fun sortPostsWithFavoritesFirst(
+        posts: List<JobPost>,
+        favoritePostIds: Set<Int>
+    ): List<JobPost> {
+        val byVacancy = JobRepository.sortPostsByVacancyDescending(posts)
+        if (favoritePostIds.isEmpty()) return byVacancy
+        return byVacancy.sortedByDescending { favoritePostIds.contains(it.id) }
     }
 
     private fun buildSectionText(
-        posts: List<com.example.jobwidget.data.JobPost>,
-        selector: (com.example.jobwidget.data.JobPost) -> String?
+        posts: List<JobPost>,
+        selector: (JobPost) -> String?
     ): CharSequence {
         val entries = posts.mapNotNull { post ->
             val content = selector(post)?.trim().orEmpty()
@@ -367,21 +509,14 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun openPdfInApp(pdfUrl: String, title: String, orgShortName: String) {
-        startActivity(
-            PdfViewerActivity.createIntent(
-                context = requireContext(),
-                pdfUrl = pdfUrl,
-                title = title,
-                orgShortName = orgShortName
-            )
-        )
+        startActivity(PdfViewerActivity.createIntent(requireContext(), pdfUrl, title, orgShortName))
     }
 
     private fun openUrl(url: String) {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: Exception) {
-            Toast.makeText(requireContext(), "Cannot open: $url", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "Could not open link", Toast.LENGTH_SHORT).show()
         }
     }
 

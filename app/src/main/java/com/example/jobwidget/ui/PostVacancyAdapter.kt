@@ -3,16 +3,26 @@ package com.example.jobwidget.ui
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.example.jobwidget.R
 import com.example.jobwidget.data.JobPost
 import com.example.jobwidget.databinding.ItemPostVacancyBinding
 
 class PostVacancyAdapter(
     private val onPostClick: (JobPost) -> Unit,
-    private val onPostLongClick: (JobPost) -> Unit = {}
+    private val onPostLongClick: (JobPost) -> Unit = {},
+    private val onFavoriteClick: (JobPost) -> Unit = {}
 ) : ListAdapter<JobPost, PostVacancyAdapter.PostViewHolder>(DiffCallback) {
+
+    private var favoritePostIds: Set<Int> = emptySet()
+
+    fun updateFavoritePostIds(ids: Set<Int>) {
+        favoritePostIds = ids
+        notifyDataSetChanged()
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PostViewHolder {
         val binding = ItemPostVacancyBinding.inflate(
@@ -59,6 +69,18 @@ class PostVacancyAdapter(
             } else {
                 post.displayVacancy()
             }
+
+            val isFav = favoritePostIds.contains(post.id)
+            binding.btnFavoritePost.setImageResource(
+                if (isFav) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_border
+            )
+            binding.btnFavoritePost.setColorFilter(
+                ContextCompat.getColor(
+                    binding.root.context,
+                    if (isFav) R.color.cf_red else R.color.cf_text_muted
+                )
+            )
+            binding.btnFavoritePost.setOnClickListener { onFavoriteClick(post) }
 
             binding.root.setOnClickListener { onPostClick(post) }
             binding.root.setOnLongClickListener {

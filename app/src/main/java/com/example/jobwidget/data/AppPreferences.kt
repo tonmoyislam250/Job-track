@@ -20,6 +20,7 @@ object AppPreferences {
     private const val CACHE_FILE_NAME = "cached_orgs_v1.json"
     private const val BPSC_CACHE_FILE_NAME = "cached_bpsc_orgs_v1.json"
     private const val BSCS_CACHE_FILE_NAME = "cached_bscs_orgs_v1.json"
+    private const val FAVORITES_FILE_NAME = "favorite_orgs_v1.json"
 
     private fun privateCacheFileName(industryId: Int): String = "cached_private_orgs_ind_${industryId}_v1.json"
     private fun privateSyncKey(industryId: Int): String = "${KEY_LAST_PRIVATE_SYNC_MS}_ind_$industryId"
@@ -181,6 +182,108 @@ object AppPreferences {
         writeOrgsToFile(context, orgs, fileName, syncKey, syncTimeMs)
     }
 
+    private fun orgToJson(org: GovtOrg): JSONObject {
+        return JSONObject().apply {
+            put("id", org.id)
+            put("name", org.name)
+            putOpt("nameBn", org.nameBn)
+            put("shortName", org.shortName)
+            putOpt("logoPath", org.logoPath)
+            putOpt("website", org.website)
+            putOpt("jobCreatedAt", org.jobCreatedAt)
+            putOpt("deadlineDateIso", org.deadlineDateIso)
+            putOpt("advertisementFile", org.advertisementFile)
+            putOpt("applicationSite", org.applicationSite)
+            put("sector", org.sector.name)
+            put("govtSource", org.govtSource.name)
+            putOpt("ageText", org.ageText)
+            putOpt("locationText", org.locationText)
+            putOpt("experienceText", org.experienceText)
+            val postsArr = JSONArray()
+            for (post in org.posts) {
+                postsArr.put(JSONObject().apply {
+                    put("id", post.id)
+                    put("jobTitle", post.jobTitle)
+                    putOpt("jobTitleBn", post.jobTitleBn)
+                    put("organizationId", post.organizationId)
+                    putOpt("vacancy", post.vacancy)
+                    put("vacancyNotSpecific", post.vacancyNotSpecific)
+                    putOpt("deadlineDateIso", post.deadlineDateIso)
+                    putOpt("advertisementFile", post.advertisementFile)
+                    putOpt("applicationSite", post.applicationSite)
+                    if (post.minAge != null) put("minAge", post.minAge)
+                    if (post.maxAge != null) put("maxAge", post.maxAge)
+                    put("detailsLoaded", post.detailsLoaded)
+                    putOpt("metaSubtitle", post.metaSubtitle)
+                    putOpt("ageText", post.ageText)
+                    putOpt("locationText", post.locationText)
+                    putOpt("experienceText", post.experienceText)
+                    putOpt("responsibilitiesText", post.responsibilitiesText)
+                    putOpt("requirementsText", post.requirementsText)
+                })
+            }
+            put("posts", postsArr)
+        }
+    }
+
+    private fun jsonToOrg(
+        obj: JSONObject,
+        defaultSector: JobSector,
+        defaultGovtSource: GovtSource
+    ): GovtOrg {
+        val postsArr = obj.optJSONArray("posts") ?: JSONArray()
+        val posts = ArrayList<JobPost>(postsArr.length())
+        for (j in 0 until postsArr.length()) {
+            val p = postsArr.getJSONObject(j)
+            posts.add(
+                JobPost(
+                    id = p.getInt("id"),
+                    jobTitle = p.optString("jobTitle", ""),
+                    jobTitleBn = p.optStringOrNull("jobTitleBn"),
+                    organizationId = p.optInt("organizationId", obj.getInt("id")),
+                    vacancy = p.optStringOrNull("vacancy"),
+                    vacancyNotSpecific = p.optBoolean("vacancyNotSpecific", false),
+                    deadlineDateIso = p.optStringOrNull("deadlineDateIso"),
+                    advertisementFile = p.optStringOrNull("advertisementFile"),
+                    applicationSite = p.optStringOrNull("applicationSite"),
+                    minAge = if (p.has("minAge") && !p.isNull("minAge")) p.getInt("minAge") else null,
+                    maxAge = if (p.has("maxAge") && !p.isNull("maxAge")) p.getInt("maxAge") else null,
+                    detailsLoaded = p.optBoolean("detailsLoaded", false),
+                    metaSubtitle = p.optStringOrNull("metaSubtitle"),
+                    ageText = p.optStringOrNull("ageText"),
+                    locationText = p.optStringOrNull("locationText"),
+                    experienceText = p.optStringOrNull("experienceText"),
+                    responsibilitiesText = p.optStringOrNull("responsibilitiesText"),
+                    requirementsText = p.optStringOrNull("requirementsText")
+                )
+            )
+        }
+        val parsedSector = obj.optStringOrNull("sector")?.let {
+            runCatching { JobSector.valueOf(it) }.getOrNull()
+        } ?: defaultSector
+        val parsedGovtSource = obj.optStringOrNull("govtSource")?.let {
+            runCatching { GovtSource.valueOf(it) }.getOrNull()
+        } ?: defaultGovtSource
+        return GovtOrg(
+            id = obj.getInt("id"),
+            name = obj.optString("name", ""),
+            nameBn = obj.optStringOrNull("nameBn"),
+            shortName = obj.optString("shortName", ""),
+            logoPath = obj.optStringOrNull("logoPath"),
+            website = obj.optStringOrNull("website"),
+            jobCreatedAt = obj.optStringOrNull("jobCreatedAt"),
+            posts = posts,
+            deadlineDateIso = obj.optStringOrNull("deadlineDateIso"),
+            advertisementFile = obj.optStringOrNull("advertisementFile"),
+            applicationSite = obj.optStringOrNull("applicationSite"),
+            sector = parsedSector,
+            govtSource = parsedGovtSource,
+            ageText = obj.optStringOrNull("ageText"),
+            locationText = obj.optStringOrNull("locationText"),
+            experienceText = obj.optStringOrNull("experienceText")
+        )
+    }
+
     private fun writeOrgsToFile(
         context: Context,
         orgs: List<GovtOrg>,
@@ -190,48 +293,7 @@ object AppPreferences {
     ) {
         val jsonArray = JSONArray()
         for (org in orgs) {
-            val orgObj = JSONObject().apply {
-                put("id", org.id)
-                put("name", org.name)
-                putOpt("nameBn", org.nameBn)
-                put("shortName", org.shortName)
-                putOpt("logoPath", org.logoPath)
-                putOpt("website", org.website)
-                putOpt("jobCreatedAt", org.jobCreatedAt)
-                putOpt("deadlineDateIso", org.deadlineDateIso)
-                putOpt("advertisementFile", org.advertisementFile)
-                putOpt("applicationSite", org.applicationSite)
-                put("sector", org.sector.name)
-                put("govtSource", org.govtSource.name)
-                putOpt("ageText", org.ageText)
-                putOpt("locationText", org.locationText)
-                putOpt("experienceText", org.experienceText)
-                val postsArr = JSONArray()
-                for (post in org.posts) {
-                    postsArr.put(JSONObject().apply {
-                        put("id", post.id)
-                        put("jobTitle", post.jobTitle)
-                        putOpt("jobTitleBn", post.jobTitleBn)
-                        put("organizationId", post.organizationId)
-                        putOpt("vacancy", post.vacancy)
-                        put("vacancyNotSpecific", post.vacancyNotSpecific)
-                        putOpt("deadlineDateIso", post.deadlineDateIso)
-                        putOpt("advertisementFile", post.advertisementFile)
-                        putOpt("applicationSite", post.applicationSite)
-                        if (post.minAge != null) put("minAge", post.minAge)
-                        if (post.maxAge != null) put("maxAge", post.maxAge)
-                        put("detailsLoaded", post.detailsLoaded)
-                        putOpt("metaSubtitle", post.metaSubtitle)
-                        putOpt("ageText", post.ageText)
-                        putOpt("locationText", post.locationText)
-                        putOpt("experienceText", post.experienceText)
-                        putOpt("responsibilitiesText", post.responsibilitiesText)
-                        putOpt("requirementsText", post.requirementsText)
-                    })
-                }
-                put("posts", postsArr)
-            }
-            jsonArray.put(orgObj)
+            jsonArray.put(orgToJson(org))
         }
 
         val cacheFile = File(context.filesDir, fileName)
@@ -271,65 +333,111 @@ object AppPreferences {
             val arr = JSONArray(cacheFile.readText())
             val list = ArrayList<GovtOrg>(arr.length())
             for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                val postsArr = obj.optJSONArray("posts") ?: JSONArray()
-                val posts = ArrayList<JobPost>(postsArr.length())
-                for (j in 0 until postsArr.length()) {
-                    val p = postsArr.getJSONObject(j)
-                    posts.add(
-                        JobPost(
-                            id = p.getInt("id"),
-                            jobTitle = p.optString("jobTitle", ""),
-                            jobTitleBn = p.optStringOrNull("jobTitleBn"),
-                            organizationId = p.optInt("organizationId", obj.getInt("id")),
-                            vacancy = p.optStringOrNull("vacancy"),
-                            vacancyNotSpecific = p.optBoolean("vacancyNotSpecific", false),
-                            deadlineDateIso = p.optStringOrNull("deadlineDateIso"),
-                            advertisementFile = p.optStringOrNull("advertisementFile"),
-                            applicationSite = p.optStringOrNull("applicationSite"),
-                            minAge = if (p.has("minAge") && !p.isNull("minAge")) p.getInt("minAge") else null,
-                            maxAge = if (p.has("maxAge") && !p.isNull("maxAge")) p.getInt("maxAge") else null,
-                            detailsLoaded = p.optBoolean("detailsLoaded", false),
-                            metaSubtitle = p.optStringOrNull("metaSubtitle"),
-                            ageText = p.optStringOrNull("ageText"),
-                            locationText = p.optStringOrNull("locationText"),
-                            experienceText = p.optStringOrNull("experienceText"),
-                            responsibilitiesText = p.optStringOrNull("responsibilitiesText"),
-                            requirementsText = p.optStringOrNull("requirementsText")
-                        )
-                    )
-                }
-                val parsedSector = obj.optStringOrNull("sector")?.let {
-                    runCatching { JobSector.valueOf(it) }.getOrNull()
-                } ?: defaultSector
-                val parsedGovtSource = obj.optStringOrNull("govtSource")?.let {
-                    runCatching { GovtSource.valueOf(it) }.getOrNull()
-                } ?: defaultGovtSource
-                list.add(
-                    GovtOrg(
-                        id = obj.getInt("id"),
-                        name = obj.optString("name", ""),
-                        nameBn = obj.optStringOrNull("nameBn"),
-                        shortName = obj.optString("shortName", ""),
-                        logoPath = obj.optStringOrNull("logoPath"),
-                        website = obj.optStringOrNull("website"),
-                        jobCreatedAt = obj.optStringOrNull("jobCreatedAt"),
-                        posts = posts,
-                        deadlineDateIso = obj.optStringOrNull("deadlineDateIso"),
-                        advertisementFile = obj.optStringOrNull("advertisementFile"),
-                        applicationSite = obj.optStringOrNull("applicationSite"),
-                        sector = parsedSector,
-                        govtSource = parsedGovtSource,
-                        ageText = obj.optStringOrNull("ageText"),
-                        locationText = obj.optStringOrNull("locationText"),
-                        experienceText = obj.optStringOrNull("experienceText")
-                    )
-                )
+                list.add(jsonToOrg(arr.getJSONObject(i), defaultSector, defaultGovtSource))
             }
             list
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    private data class FavoriteOrgRecord(
+        val org: GovtOrg,
+        val favoritePostIds: MutableSet<Int>
+    )
+
+    private fun readFavoriteRecords(context: Context): MutableList<FavoriteOrgRecord> {
+        val file = File(context.filesDir, FAVORITES_FILE_NAME)
+        if (!file.exists()) return mutableListOf()
+        return try {
+            val arr = JSONArray(file.readText())
+            val list = ArrayList<FavoriteOrgRecord>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val org = jsonToOrg(obj, JobSector.GOVT, GovtSource.TELETALK)
+                val favArr = obj.optJSONArray("favoritePostIds") ?: JSONArray()
+                val favIds = LinkedHashSet<Int>()
+                for (j in 0 until favArr.length()) {
+                    favIds.add(favArr.getInt(j))
+                }
+                if (favIds.isNotEmpty()) {
+                    list.add(FavoriteOrgRecord(org, favIds))
+                }
+            }
+            list
+        } catch (_: Exception) {
+            mutableListOf()
+        }
+    }
+
+    private fun writeFavoriteRecords(context: Context, records: List<FavoriteOrgRecord>) {
+        val jsonArray = JSONArray()
+        for (record in records) {
+            if (record.favoritePostIds.isEmpty()) continue
+            val obj = orgToJson(record.org)
+            val favArr = JSONArray()
+            for (id in record.favoritePostIds) {
+                favArr.put(id)
+            }
+            obj.put("favoritePostIds", favArr)
+            jsonArray.put(obj)
+        }
+        File(context.filesDir, FAVORITES_FILE_NAME).writeText(jsonArray.toString())
+    }
+
+    fun getFavoritePostIdsForOrg(context: Context, sector: JobSector, orgId: Int): Set<Int> {
+        val record = readFavoriteRecords(context).firstOrNull {
+            it.org.sector == sector && it.org.id == orgId
+        }
+        return record?.favoritePostIds?.toSet() ?: emptySet()
+    }
+
+    fun toggleFavoritePost(context: Context, org: GovtOrg, post: JobPost): Boolean {
+        val records = readFavoriteRecords(context)
+        val existingIdx = records.indexOfFirst { it.org.sector == org.sector && it.org.id == org.id }
+        val nowFavorite: Boolean
+        if (existingIdx >= 0) {
+            val existing = records[existingIdx]
+            if (existing.favoritePostIds.contains(post.id)) {
+                existing.favoritePostIds.remove(post.id)
+                nowFavorite = false
+                if (existing.favoritePostIds.isEmpty()) {
+                    records.removeAt(existingIdx)
+                } else {
+                    records[existingIdx] = existing.copy(org = org)
+                }
+            } else {
+                existing.favoritePostIds.add(post.id)
+                nowFavorite = true
+                records[existingIdx] = existing.copy(org = org)
+            }
+        } else {
+            records.add(FavoriteOrgRecord(org = org, favoritePostIds = linkedSetOf(post.id)))
+            nowFavorite = true
+        }
+        writeFavoriteRecords(context, records)
+        return nowFavorite
+    }
+
+    fun updateFavoriteOrgSnapshotIfPresent(context: Context, org: GovtOrg) {
+        val records = readFavoriteRecords(context)
+        val idx = records.indexOfFirst { it.org.sector == org.sector && it.org.id == org.id }
+        if (idx >= 0) {
+            records[idx] = records[idx].copy(org = org)
+            writeFavoriteRecords(context, records)
+        }
+    }
+
+    fun loadFavoriteOrgs(context: Context, sector: JobSector): List<GovtOrg> {
+        return readFavoriteRecords(context)
+            .filter { it.org.sector == sector && it.favoritePostIds.isNotEmpty() }
+            .map { it.org }
+    }
+
+    fun loadFavoriteOrgById(context: Context, sector: JobSector, orgId: Int): GovtOrg? {
+        return readFavoriteRecords(context)
+            .firstOrNull { it.org.sector == sector && it.org.id == orgId }
+            ?.org
     }
 }
 

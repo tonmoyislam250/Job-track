@@ -62,7 +62,7 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     private enum class FilterMode { ALL, THIS_MONTH, URGENT }
-    private enum class NavTab { JOBS, SETTINGS }
+    private enum class NavTab { JOBS, FAVORITES, SETTINGS }
     private enum class GovtSourceFilter(val label: String, val source: GovtSource?) {
         TELETALK("Teletalk AllJobs", GovtSource.TELETALK),
         BPSC("BPSC", GovtSource.BPSC),
@@ -143,11 +143,9 @@ class MainActivity : AppCompatActivity() {
             GovtSourceFilter.valueOf(AppPreferences.getGovtSourceFilter(this))
         }.getOrDefault(GovtSourceFilter.TELETALK)
 
-        currentNavTab = if (savedInstanceState?.getString(STATE_NAV_TAB) == NavTab.SETTINGS.name) {
-            NavTab.SETTINGS
-        } else {
-            NavTab.JOBS
-        }
+        currentNavTab = savedInstanceState?.getString(STATE_NAV_TAB)?.let {
+            runCatching { NavTab.valueOf(it) }.getOrNull()
+        } ?: NavTab.JOBS
         currentSector = if (savedInstanceState?.getString(STATE_SECTOR) == JobSector.PRIVATE.name) {
             JobSector.PRIVATE
         } else {
@@ -261,6 +259,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnSectorPrivate.setOnClickListener { selectSector(JobSector.PRIVATE) }
 
         binding.navJobs.setOnClickListener { selectNavTab(NavTab.JOBS) }
+        binding.navFavorites.setOnClickListener { selectNavTab(NavTab.FAVORITES) }
         binding.navSettings.setOnClickListener { selectNavTab(NavTab.SETTINGS) }
 
         binding.btnThemeSystem.setOnClickListener { setThemePreference(AppPreferences.THEME_SYSTEM) }
@@ -314,9 +313,17 @@ class MainActivity : AppCompatActivity() {
     private fun selectNavTab(tab: NavTab) {
         currentNavTab = tab
         val isJobs = tab == NavTab.JOBS
-        binding.layoutJobsPage.visibility = if (isJobs) View.VISIBLE else View.GONE
-        binding.layoutSettingsPage.visibility = if (isJobs) View.GONE else View.VISIBLE
+        val isFavorites = tab == NavTab.FAVORITES
+        val isSettings = tab == NavTab.SETTINGS
+        val showList = isJobs || isFavorites
+
+        binding.layoutJobsPage.visibility = if (showList) View.VISIBLE else View.GONE
+        binding.layoutSettingsPage.visibility = if (isSettings) View.VISIBLE else View.GONE
         binding.btnRefresh.visibility = if (isJobs) View.VISIBLE else View.GONE
+        binding.swipeRefresh.isEnabled = isJobs
+        if (!isJobs) {
+            binding.swipeRefresh.isRefreshing = false
+        }
 
         val activeColor = ContextCompat.getColor(this, R.color.cf_blue)
         val inactiveColor = ContextCompat.getColor(this, R.color.cf_text_muted)
@@ -325,9 +332,18 @@ class MainActivity : AppCompatActivity() {
         binding.tvNavJobs.setTextColor(if (isJobs) activeColor else inactiveColor)
         binding.tvNavJobs.setTypeface(null, if (isJobs) Typeface.BOLD else Typeface.NORMAL)
 
-        binding.ivNavSettings.setColorFilter(if (!isJobs) activeColor else inactiveColor)
-        binding.tvNavSettings.setTextColor(if (!isJobs) activeColor else inactiveColor)
-        binding.tvNavSettings.setTypeface(null, if (!isJobs) Typeface.BOLD else Typeface.NORMAL)
+        binding.ivNavFavorites.setColorFilter(if (isFavorites) activeColor else inactiveColor)
+        binding.tvNavFavorites.setTextColor(if (isFavorites) activeColor else inactiveColor)
+        binding.tvNavFavorites.setTypeface(null, if (isFavorites) Typeface.BOLD else Typeface.NORMAL)
+
+        binding.ivNavSettings.setColorFilter(if (isSettings) activeColor else inactiveColor)
+        binding.tvNavSettings.setTextColor(if (isSettings) activeColor else inactiveColor)
+        binding.tvNavSettings.setTypeface(null, if (isSettings) Typeface.BOLD else Typeface.NORMAL)
+
+        if (showList) {
+            updateUi()
+            binding.rvOrgs.scrollToPosition(0)
+        }
     }
 
     private fun isNightModeActive(): Boolean {
@@ -563,7 +579,7 @@ class MainActivity : AppCompatActivity() {
         currentSector = sector
         updateSectorButtonsUi()
         updateTokenStatusUi()
-        if (currentNavTab != NavTab.JOBS) {
+        if (currentNavTab == NavTab.SETTINGS) {
             selectNavTab(NavTab.JOBS)
         }
         binding.tvErrorBanner.visibility = View.GONE
@@ -571,6 +587,7 @@ class MainActivity : AppCompatActivity() {
         updateUi()
         binding.rvOrgs.scrollToPosition(0)
         animateListTransition()
+        if (currentNavTab == NavTab.FAVORITES) return
         val scopedEmpty = if (currentSector == JobSector.GOVT) {
             filterByGovtSource(allOrgs).isEmpty()
         } else {
@@ -716,6 +733,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateUi() {
+        if (currentNavTab == NavTab.FAVORITES) {
+            val favOrgs = AppPreferences.loadFavoriteOrgs(this, currentSector)
+            val sectorLabel = if (currentSector == JobSector.GOVT) "Govt" else "Private"
+            val unitLabel = if (favOrgs.size == 1) "company" else "companies"
+            updateGovtSourceUi()
+            updateSidebarSelectionUi()
+            binding.tvSummaryLine.text = "Favorites • $sectorLabel (${favOrgs.size} $unitLabel)"
+            applyFilters()
+            return
+        }
+
         val scopedOrgs = (if (currentSector == JobSector.GOVT) {
             filterByGovtSource(allOrgs)
         } else {
@@ -778,11 +806,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFilters() {
-        val baseList = (if (currentSector == JobSector.GOVT) {
-            filterByGovtSource(allOrgs)
+        val isFavorites = currentNavTab == NavTab.FAVORITES
+        val baseList = if (isFavorites) {
+            AppPreferences.loadFavoriteOrgs(this, currentSector)
         } else {
-            allOrgs
-        }).filterNot { DeadlineUtils.isDeadlinePassed(it) }
+            (if (currentSector == JobSector.GOVT) {
+                filterByGovtSource(allOrgs)
+            } else {
+                allOrgs
+            }).filterNot { DeadlineUtils.isDeadlinePassed(it) }
+        }
         val filtered = baseList
             .filter { org ->
                 when (filterMode) {
@@ -820,7 +853,10 @@ class MainActivity : AppCompatActivity() {
         if (filtered.isEmpty()) {
             binding.tvEmptyState.visibility = View.VISIBLE
             binding.tvEmptyState.text = if (baseList.isEmpty()) {
-                if (currentSector == JobSector.PRIVATE) {
+                if (isFavorites) {
+                    val sectorWord = if (currentSector == JobSector.GOVT) "govt" else "private"
+                    "No favorite $sectorWord jobs yet.\nTap the heart icon on any post to add it here."
+                } else if (currentSector == JobSector.PRIVATE) {
                     "Fetching private companies from Bdjobs…"
                 } else {
                     if (govtSourceFilter == GovtSourceFilter.BSCS) {
@@ -849,10 +885,16 @@ class MainActivity : AppCompatActivity() {
         val existing = supportFragmentManager.findFragmentByTag("OrgDetailBottomSheet")
         if (existing != null) return
 
-        val sheet = OrgDetailBottomSheet.newInstance(orgId, currentSector)
+        val currentIds = adapter.currentList.map { it.id }.toIntArray()
+        val sheet = OrgDetailBottomSheet.newInstance(orgId, currentSector, currentIds)
         sheet.onOrgUpdated = { updated ->
             allOrgs = allOrgs.map { if (it.id == updated.id) updated else it }
             applyFilters()
+        }
+        sheet.onFavoriteChanged = {
+            if (currentNavTab == NavTab.FAVORITES) {
+                updateUi()
+            }
         }
         sheet.show(supportFragmentManager, "OrgDetailBottomSheet")
     }

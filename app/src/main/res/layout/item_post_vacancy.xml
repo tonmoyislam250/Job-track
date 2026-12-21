@@ -68,4 +68,14 @@
             android:textColor="@color/cf_text_muted"
             android:textSize="10sp" />
     </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/btnFavoritePost"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="6dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Toggle favorite post"
+        android:padding="7dp"
+        android:src="@drawable/ic_favorite_border" />
 </LinearLayout>
