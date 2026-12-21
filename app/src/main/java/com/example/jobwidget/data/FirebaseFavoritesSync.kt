@@ -152,9 +152,9 @@ object FirebaseFavoritesSync {
         return@withContext try {
             val projectId = FirebaseApp.getInstance().options.projectId
             val continueUrl = if (!projectId.isNullOrBlank()) {
-                "https://$projectId.firebaseapp.com/auth"
+                "https://$projectId.firebaseapp.com/"
             } else {
-                "https://${context.packageName}.firebaseapp.com/auth"
+                "https://${context.packageName}.firebaseapp.com/"
             }
             val settings = ActionCodeSettings.newBuilder()
                 .setUrl(continueUrl)
