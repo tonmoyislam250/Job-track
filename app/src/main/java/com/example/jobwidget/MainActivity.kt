@@ -1128,6 +1128,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun signOutAccount() {
+        Toast.makeText(this, "Signing out…", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
             FirebaseFavoritesSync.signOut(this@MainActivity)
             startActivity(
