@@ -205,7 +205,7 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
         } else {
             "POSTS & VACANCIES (${org.posts.size})"
         }
-        postAdapter.submitList(org.posts)
+        postAdapter.submitList(JobRepository.sortPostsByVacancyDescending(org.posts))
 
         if (hasExtraTabs) {
             binding.tabDetailResponsibilities.visibility = if (hasResponsibilities) View.VISIBLE else View.GONE

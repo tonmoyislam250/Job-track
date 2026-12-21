@@ -302,6 +302,21 @@ class TeletalkParsingAndDeadlineTest {
     }
 
     @Test
+    fun sortPostsByVacancyDescending_putsHighestVacancyFirst() {
+        val posts = listOf(
+            com.example.jobwidget.data.JobPost(id = 1, jobTitle = "Not Specific Role", organizationId = 1, vacancy = null, vacancyNotSpecific = true),
+            com.example.jobwidget.data.JobPost(id = 2, jobTitle = "Small Role", organizationId = 1, vacancy = "3"),
+            com.example.jobwidget.data.JobPost(id = 3, jobTitle = "Large Role", organizationId = 1, vacancy = "1,250"),
+            com.example.jobwidget.data.JobPost(id = 4, jobTitle = "Medium Role", organizationId = 1, vacancy = "45"),
+            com.example.jobwidget.data.JobPost(id = 5, jobTitle = "Unknown Role", organizationId = 1, vacancy = null, vacancyNotSpecific = false)
+        )
+
+        val sorted = JobRepository.sortPostsByVacancyDescending(posts)
+
+        assertEquals(listOf(3, 4, 2, 1, 5), sorted.map { it.id })
+    }
+
+    @Test
     fun jwtUtils_extractsAndInspectsExpiryAndAccount() {
         val sampleJwt =
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwibmFtZSI6IlRvbm1veSIsImVtYWlsIjoidG9ubW95QGV4YW1wbGUuY29tIiwiZXhwIjoxODAwMDAwMDAwfQ.signature12345"

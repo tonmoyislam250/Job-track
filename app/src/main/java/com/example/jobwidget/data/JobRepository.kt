@@ -187,6 +187,17 @@ class JobRepository(
     }
 
     companion object {
+        fun parseVacancyCount(post: JobPost): Int? {
+            if (post.vacancyNotSpecific) return null
+            val raw = post.vacancy?.trim().orEmpty().replace(",", "")
+            if (raw.isEmpty() || raw.equals("null", ignoreCase = true)) return null
+            return raw.toIntOrNull()
+        }
+
+        fun sortPostsByVacancyDescending(posts: List<JobPost>): List<JobPost> {
+            return posts.sortedByDescending { parseVacancyCount(it) ?: -1 }
+        }
+
         fun sortByDaysLeftAscending(
             orgs: List<GovtOrg>,
             now: LocalDate = LocalDate.now(DeadlineUtils.DHAKA_ZONE)
