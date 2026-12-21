@@ -32,7 +32,9 @@ class BdjobsPrivateApiClient(
         private const val DETAILS_URL =
             "https://api.bdjobs.com/jobs/api/v1/JobSubsystem/jobDetails"
         private const val PAGE_SIZE = 50
-        private const val MAX_PAGES = 4 // 200 latest active private sector jobs
+        private const val MAX_PAGES = 4 // 200 latest active private sector jobs per industry
+        private const val ALL_JOBS_PAGE_SIZE = 500
+        private const val ALL_JOBS_MAX_PAGES = 50 // up to 25,000 active jobs across all categories
 
         internal fun buildSearchUrl(
             industryId: Int = BdjobsIndustries.DEFAULT_INDUSTRY_ID,
@@ -258,38 +260,67 @@ class BdjobsPrivateApiClient(
         }
     }
 
+    private fun fetchJobsPage(
+        industryId: Int,
+        page: Int,
+        pageSize: Int
+    ): Pair<Int, List<GovtOrg>> {
+        val url = buildSearchUrl(industryId = industryId, page = page, pageSize = pageSize)
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/json")
+            .header("User-Agent", "JobTrackingApp/1.0")
+            .build()
+
+        val body = client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("HTTP ${response.code} from Bdjobs API")
+            }
+            response.body?.string().orEmpty()
+        }
+
+        return parsePrivateJobsPage(body)
+    }
+
     suspend fun fetchPrivateCompanies(
         industryId: Int = BdjobsIndustries.DEFAULT_INDUSTRY_ID
     ): List<GovtOrg> = withContext(Dispatchers.IO) {
+        val isAllJobs = industryId == BdjobsIndustries.ALL_JOBS_INDUSTRY_ID
+        val pageSize = if (isAllJobs) ALL_JOBS_PAGE_SIZE else PAGE_SIZE
+        val maxPages = if (isAllJobs) ALL_JOBS_MAX_PAGES else MAX_PAGES
+
         val allPostsByCompany = LinkedHashMap<String, MutableList<JobPost>>()
         val companyMeta = HashMap<String, GovtOrg>()
 
-        for (page in 1..MAX_PAGES) {
-            val url = buildSearchUrl(industryId = industryId, page = page, pageSize = PAGE_SIZE)
-            val request = Request.Builder()
-                .url(url)
-                .get()
-                .header("Accept", "application/json")
-                .header("User-Agent", "JobTrackingApp/1.0")
-                .build()
-
-            val body = client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw IOException("HTTP ${response.code} from Bdjobs API")
-                }
-                response.body?.string().orEmpty()
-            }
-
-            val (totalPages, pageOrgs) = parsePrivateJobsPage(body)
-            if (pageOrgs.isEmpty()) break
-
+        fun collectPageOrgs(pageOrgs: List<GovtOrg>) {
             for (org in pageOrgs) {
                 allPostsByCompany.getOrPut(org.name) { mutableListOf() }.addAll(org.posts)
                 if (!companyMeta.containsKey(org.name)) {
                     companyMeta[org.name] = org
                 }
             }
-            if (page >= totalPages) break
+        }
+
+        val (totalPages, firstPageOrgs) = fetchJobsPage(industryId, page = 1, pageSize = pageSize)
+        if (firstPageOrgs.isEmpty()) return@withContext emptyList()
+        collectPageOrgs(firstPageOrgs)
+
+        val lastPage = minOf(totalPages, maxPages)
+        if (lastPage >= 2) {
+            val semaphore = Semaphore(4)
+            val remainingPages = coroutineScope {
+                (2..lastPage).map { page ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit {
+                            fetchJobsPage(industryId, page = page, pageSize = pageSize).second
+                        }
+                    }
+                }.awaitAll()
+            }
+            for (pageOrgs in remainingPages) {
+                collectPageOrgs(pageOrgs)
+            }
         }
 
         allPostsByCompany.entries.mapNotNull { (companyName, posts) ->

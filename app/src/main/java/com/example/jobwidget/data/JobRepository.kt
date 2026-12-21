@@ -2,6 +2,8 @@ package com.example.jobwidget.data
 
 import android.content.Context
 import com.example.jobwidget.widget.JobDeadlineWidgetProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 
@@ -23,8 +25,8 @@ class JobRepository(
     suspend fun syncPrivateCompanies(
         context: Context,
         industryId: Int = AppPreferences.getPrivateIndustryId(context)
-    ): Result<List<GovtOrg>> {
-        return try {
+    ): Result<List<GovtOrg>> = withContext(Dispatchers.IO) {
+        return@withContext try {
             val existingById = AppPreferences.loadCachedOrgs(
                 context,
                 JobSector.PRIVATE,
