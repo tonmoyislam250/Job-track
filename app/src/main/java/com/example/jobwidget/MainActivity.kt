@@ -477,21 +477,32 @@ class MainActivity : AppCompatActivity() {
         val scrollBaseRight = binding.sidebarScroll.paddingRight
         val scrollBaseBottom = binding.sidebarScroll.paddingBottom
 
+        val drawerBaseLeft = binding.leftSidebarDrawer.paddingLeft
+        val drawerBaseTop = binding.leftSidebarDrawer.paddingTop
+        val drawerBaseRight = binding.leftSidebarDrawer.paddingRight
+        val drawerBaseBottom = binding.leftSidebarDrawer.paddingBottom
+
         ViewCompat.setOnApplyWindowInsetsListener(binding.drawerLayout) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            binding.leftSidebarDrawer.setPadding(
+                drawerBaseLeft + bars.left,
+                drawerBaseTop,
+                drawerBaseRight,
+                drawerBaseBottom + bars.bottom
+            )
             binding.sidebarHeader.setPadding(
-                headerBaseLeft + bars.left,
+                headerBaseLeft,
                 headerBaseTop + bars.top,
                 headerBaseRight,
                 headerBaseBottom
             )
             binding.sidebarScroll.setPadding(
-                scrollBaseLeft + bars.left,
+                scrollBaseLeft,
                 scrollBaseTop,
                 scrollBaseRight,
-                scrollBaseBottom + bars.bottom
+                scrollBaseBottom
             )
             insets
         }
