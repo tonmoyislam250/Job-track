@@ -1,23 +1,24 @@
 package com.example.jobwidget.ui
 
 import android.content.Intent
-import android.graphics.Typeface
 import android.os.Bundle
 import android.util.Patterns
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.jobwidget.MainActivity
-import com.example.jobwidget.R
 import com.example.jobwidget.data.AppPreferences
 import com.example.jobwidget.data.FirebaseFavoritesSync
 import com.example.jobwidget.databinding.ActivityLoginBinding
+import com.example.jobwidget.updater.AppUpdateDialogHelper
+import com.example.jobwidget.updater.AppUpdateManager
+import com.example.jobwidget.updater.ReleaseInfo
+import com.example.jobwidget.updater.UpdateCheckResult
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
 import kotlinx.coroutines.launch
@@ -25,7 +26,23 @@ import kotlinx.coroutines.launch
 class LoginActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityLoginBinding
-    private var isSignUpMode: Boolean = false
+    private var pendingUpdateRelease: ReleaseInfo? = null
+
+    private val installPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val release = pendingUpdateRelease
+        if (release != null && AppUpdateManager.canRequestPackageInstalls(this)) {
+            pendingUpdateRelease = null
+            AppUpdateDialogHelper.startUpdateDownload(this, release)
+        } else if (release != null) {
+            Toast.makeText(
+                this,
+                "Allow \"Install unknown apps\" to auto-update.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
 
     private val googleSignInLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -68,15 +85,30 @@ class LoginActivity : AppCompatActivity() {
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
         EdgeToEdgeUtils.setup(this, binding.loginRoot, binding.loginRoot)
+        animateLoginCardEntrance()
 
-        binding.tabModeSignIn.setOnClickListener { setMode(signUp = false) }
-        binding.tabModeSignUp.setOnClickListener { setMode(signUp = true) }
-        binding.btnEmailAuth.setOnClickListener { submitEmailPassword() }
         binding.btnEmailLinkAuth.setOnClickListener { sendEmailLink() }
         binding.btnGoogleAuth.setOnClickListener { launchGoogleSignIn() }
 
-        setMode(signUp = false)
         handleIncomingEmailLink(intent)
+        if (savedInstanceState == null) {
+            checkForAppUpdate()
+        }
+    }
+
+    private fun checkForAppUpdate() {
+        lifecycleScope.launch {
+            val result = AppUpdateManager.checkForUpdateDetailed(this@LoginActivity)
+            if (isFinishing || isDestroyed) return@launch
+            if (result is UpdateCheckResult.Available) {
+                AppUpdateDialogHelper.showUpdateDialog(this@LoginActivity, result.release) { release ->
+                    pendingUpdateRelease = release
+                    installPermissionLauncher.launch(
+                        AppUpdateManager.buildInstallPermissionIntent(this@LoginActivity)
+                    )
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -85,61 +117,11 @@ class LoginActivity : AppCompatActivity() {
         handleIncomingEmailLink(intent)
     }
 
-    private fun setMode(signUp: Boolean) {
-        isSignUpMode = signUp
-        clearError()
-        styleModeTab(binding.tabModeSignIn, !signUp)
-        styleModeTab(binding.tabModeSignUp, signUp)
-        binding.btnEmailAuth.text = if (signUp) "Create Account" else "Sign In"
-    }
-
-    private fun styleModeTab(tab: TextView, selected: Boolean) {
-        if (selected) {
-            tab.setBackgroundResource(R.drawable.bg_cf_button_blue)
-            tab.setTextColor(ContextCompat.getColor(this, R.color.white))
-            tab.setTypeface(null, Typeface.BOLD)
-        } else {
-            tab.background = null
-            tab.setTextColor(ContextCompat.getColor(this, R.color.cf_text_secondary))
-            tab.setTypeface(null, Typeface.NORMAL)
-        }
-    }
-
-    private fun submitEmailPassword() {
-        clearError()
+    private fun sendEmailLink() {
+        clearMessages()
         val email = binding.etLoginEmail.text?.toString()?.trim().orEmpty()
-        val password = binding.etLoginPassword.text?.toString().orEmpty()
-
         if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             showError("Enter a valid email address.")
-            return
-        }
-        if (password.length < 6) {
-            showError("Password must be at least 6 characters.")
-            return
-        }
-
-        setLoading(true)
-        lifecycleScope.launch {
-            val res = if (isSignUpMode) {
-                FirebaseFavoritesSync.signUpWithEmailPassword(this@LoginActivity, email, password)
-            } else {
-                FirebaseFavoritesSync.signInWithEmailPassword(this@LoginActivity, email, password)
-            }
-            setLoading(false)
-            res.onSuccess {
-                openMainAndFinish()
-            }.onFailure { err ->
-                showError(err.message ?: "Authentication failed.")
-            }
-        }
-    }
-
-    private fun sendEmailLink() {
-        clearError()
-        val email = binding.etLoginEmail.text?.toString()?.trim().orEmpty()
-        if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            showError("Enter your email address first to receive a sign-in link.")
             return
         }
         setLoading(true)
@@ -147,11 +129,11 @@ class LoginActivity : AppCompatActivity() {
             val res = FirebaseFavoritesSync.sendEmailSignInLink(this@LoginActivity, email)
             setLoading(false)
             res.onSuccess {
-                Toast.makeText(
-                    this@LoginActivity,
-                    "Sign-in link sent to $email. Open it on this device.",
-                    Toast.LENGTH_LONG
-                ).show()
+                binding.tvEmailLinkSent.text =
+                    "Sign-in link sent to $email. Check your inbox (or spam) and tap the link on this device."
+                binding.tvEmailLinkSent.alpha = 0f
+                binding.tvEmailLinkSent.visibility = View.VISIBLE
+                binding.tvEmailLinkSent.animate().alpha(1f).setDuration(220L).start()
             }.onFailure { err ->
                 showError(err.message ?: "Could not send sign-in link.")
             }
@@ -159,7 +141,7 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun launchGoogleSignIn() {
-        clearError()
+        clearMessages()
         val client = FirebaseFavoritesSync.buildGoogleSignInClient(this)
         if (client == null) {
             showError("Google Sign-In is not configured.")
@@ -208,18 +190,32 @@ class LoginActivity : AppCompatActivity() {
 
     private fun setLoading(loading: Boolean) {
         binding.progressLogin.visibility = if (loading) View.VISIBLE else View.GONE
-        binding.btnEmailAuth.isEnabled = !loading
         binding.btnEmailLinkAuth.isEnabled = !loading
         binding.btnGoogleAuth.isEnabled = !loading
     }
 
-    private fun showError(msg: String) {
-        binding.tvLoginError.text = msg
-        binding.tvLoginError.visibility = View.VISIBLE
+    private fun animateLoginCardEntrance() {
+        val shift = 18f * resources.displayMetrics.density
+        binding.loginCard.alpha = 0f
+        binding.loginCard.translationY = shift
+        binding.loginCard.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(300L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
     }
 
-    private fun clearError() {
+    private fun showError(msg: String) {
+        binding.tvLoginError.text = msg
+        binding.tvLoginError.alpha = 0f
+        binding.tvLoginError.visibility = View.VISIBLE
+        binding.tvLoginError.animate().alpha(1f).setDuration(180L).start()
+    }
+
+    private fun clearMessages() {
         binding.tvLoginError.visibility = View.GONE
+        binding.tvEmailLinkSent.visibility = View.GONE
     }
 
     private fun openMainAndFinish() {

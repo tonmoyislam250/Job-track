@@ -4,7 +4,7 @@
     android:id="@+id/loginRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/cf_bg_subtle"
+    android:background="@drawable/bg_login_backdrop"
     android:fillViewport="true">
 
     <LinearLayout
@@ -16,69 +16,50 @@
         android:paddingVertical="32dp">
 
         <LinearLayout
+            android:id="@+id/loginCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_cf_org_box"
             android:orientation="vertical"
             android:padding="20dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="Job Track"
-                android:textColor="@color/cf_text_primary"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Sign in to access jobs and save your favorites to your account."
-                android:textColor="@color/cf_text_secondary"
-                android:textSize="12.5sp" />
-
-            <!-- Mode Toggle: Sign In / Create Account -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="36dp"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/bg_cf_search"
-                android:orientation="horizontal"
-                android:padding="3dp">
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_cf_pill_blue"
+                    android:contentDescription="@string/app_name"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_cf_cloud" />
 
                 <TextView
-                    android:id="@+id/tabModeSignIn"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_cf_button_blue"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:text="Sign In"
-                    android:textColor="@color/white"
-                    android:textSize="12.5sp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="Job Track"
+                    android:textColor="@color/cf_text_primary"
+                    android:textSize="20sp"
                     android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tabModeSignUp"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:text="Create Account"
-                    android:textColor="@color/cf_text_secondary"
-                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="4dp"
+                android:text="Sign in or sign up with a passwordless email link or Google."
+                android:textColor="@color/cf_text_secondary"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
                 android:text="Email"
                 android:textColor="@color/cf_text_secondary"
                 android:textSize="12sp"
@@ -90,33 +71,12 @@
                 android:layout_height="42dp"
                 android:layout_marginTop="6dp"
                 android:background="@drawable/bg_cf_search"
+                android:drawableStart="@drawable/ic_email"
+                android:drawablePadding="10dp"
+                android:drawableTint="@color/cf_text_muted"
                 android:hint="you@example.com"
-                android:imeOptions="actionNext"
-                android:inputType="textEmailAddress"
-                android:maxLines="1"
-                android:paddingHorizontal="12dp"
-                android:textColor="@color/cf_text_primary"
-                android:textColorHint="@color/cf_text_muted"
-                android:textSize="13.5sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Password"
-                android:textColor="@color/cf_text_secondary"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/etLoginPassword"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_cf_search"
-                android:hint="Minimum 6 characters"
                 android:imeOptions="actionDone"
-                android:inputType="textPassword"
+                android:inputType="textEmailAddress"
                 android:maxLines="1"
                 android:paddingHorizontal="12dp"
                 android:textColor="@color/cf_text_primary"
@@ -132,6 +92,18 @@
                 android:textSize="12sp"
                 android:visibility="gone" />
 
+            <TextView
+                android:id="@+id/tvEmailLinkSent"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_cf_pill_blue"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="8dp"
+                android:textColor="@color/cf_blue"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
             <ProgressBar
                 android:id="@+id/progressLogin"
                 style="?android:attr/progressBarStyleSmall"
@@ -143,37 +115,25 @@
                 android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnEmailAuth"
+                android:id="@+id/btnEmailLinkAuth"
                 android:layout_width="match_parent"
                 android:layout_height="42dp"
                 android:layout_marginTop="14dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:stateListAnimator="@null"
-                android:text="Sign In"
+                android:text="Send Sign-In Link"
                 android:textAllCaps="false"
                 android:textColor="@color/white"
                 android:textSize="13.5sp"
                 app:backgroundTint="@color/cf_blue_primary"
                 app:cornerRadius="6dp"
-                app:elevation="0dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnEmailLinkAuth"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:layout_marginTop="8dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:stateListAnimator="@null"
-                android:text="Send Passwordless Email Link"
-                android:textAllCaps="false"
-                android:textColor="@color/cf_text_primary"
-                android:textSize="12.5sp"
-                app:cornerRadius="6dp"
                 app:elevation="0dp"
-                app:strokeColor="@color/cf_border_strong" />
+                app:icon="@drawable/ic_email"
+                app:iconGravity="textStart"
+                app:iconPadding="8dp"
+                app:iconSize="18dp"
+                app:iconTint="@color/white" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -217,6 +177,11 @@
                 android:textSize="13.5sp"
                 app:cornerRadius="6dp"
                 app:elevation="0dp"
+                app:icon="@drawable/ic_google"
+                app:iconGravity="textStart"
+                app:iconPadding="10dp"
+                app:iconSize="18dp"
+                app:iconTint="@null"
                 app:strokeColor="@color/cf_border_strong" />
         </LinearLayout>
     </LinearLayout>

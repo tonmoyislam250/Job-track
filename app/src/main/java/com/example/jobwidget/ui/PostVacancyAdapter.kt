@@ -3,6 +3,7 @@ package com.example.jobwidget.ui
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.example.jobwidget.R
@@ -82,7 +83,18 @@ class PostVacancyAdapter(
                     if (isFav) R.color.cf_red else R.color.cf_text_muted
                 )
             )
-            binding.btnFavoritePost.setOnClickListener { onFavoriteClick(post) }
+            binding.btnFavoritePost.setOnClickListener {
+                binding.btnFavoritePost.animate().cancel()
+                binding.btnFavoritePost.scaleX = 0.75f
+                binding.btnFavoritePost.scaleY = 0.75f
+                binding.btnFavoritePost.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(240L)
+                    .setInterpolator(OvershootInterpolator(2.2f))
+                    .start()
+                onFavoriteClick(post)
+            }
 
             binding.root.setOnClickListener { onPostClick(post) }
             binding.root.setOnLongClickListener {

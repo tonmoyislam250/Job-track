@@ -1,14 +1,14 @@
+@file:Suppress("DEPRECATION", "SpellCheckingInspection", "UsePropertyAccessSyntax")
+
 package com.example.jobwidget
 
 import android.appwidget.AppWidgetManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Typeface
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
@@ -19,7 +19,6 @@ import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -44,8 +43,6 @@ import com.example.jobwidget.data.JwtUtils
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
 import com.example.jobwidget.databinding.ActivityMainBinding
-import com.example.jobwidget.databinding.DialogAppDownloadBinding
-import com.example.jobwidget.databinding.DialogAppUpdateBinding
 import com.example.jobwidget.ui.BscsPortalActivity
 import com.example.jobwidget.ui.EdgeToEdgeUtils
 import com.example.jobwidget.ui.LoginActivity
@@ -53,6 +50,7 @@ import com.example.jobwidget.ui.OrgDetailBottomSheet
 import com.example.jobwidget.ui.OrgGridAdapter
 import com.example.jobwidget.ui.PdfViewerActivity
 import com.example.jobwidget.ui.TeletalkLoginActivity
+import com.example.jobwidget.updater.AppUpdateDialogHelper
 import com.example.jobwidget.updater.AppUpdateManager
 import com.example.jobwidget.updater.ReleaseInfo
 import com.example.jobwidget.updater.UpdateCheckResult
@@ -127,7 +125,7 @@ class MainActivity : AppCompatActivity() {
         val release = pendingUpdateRelease
         if (release != null && AppUpdateManager.canRequestPackageInstalls(this)) {
             pendingUpdateRelease = null
-            startUpdateDownload(release)
+            AppUpdateDialogHelper.startUpdateDownload(this, release)
         } else if (release != null) {
             Toast.makeText(
                 this,
@@ -304,7 +302,7 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onOrgLongClick = { org ->
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
                 clipboard?.setPrimaryClip(ClipData.newPlainText("Org name", org.name))
                 Toast.makeText(this, "Copied Org name", Toast.LENGTH_SHORT).show()
             }
@@ -342,7 +340,7 @@ class MainActivity : AppCompatActivity() {
 
         val versionName = AppUpdateManager.getCurrentVersionName(this)
         val versionCode = AppUpdateManager.getCurrentVersionCode(this)
-        binding.tvAppVersionInfo.text = "Installed: v$versionName (build $versionCode)"
+        binding.tvAppVersionInfo.text = getString(R.string.installed_version_format, versionName, versionCode)
 
         updateThemeControlsUi()
         updateAccountUi()
@@ -413,6 +411,7 @@ class MainActivity : AppCompatActivity() {
         if (showList) {
             updateUi()
             binding.rvOrgs.scrollToPosition(0)
+            animateListTransition()
         }
     }
 
@@ -478,7 +477,7 @@ class MainActivity : AppCompatActivity() {
         val scrollBaseRight = binding.sidebarScroll.paddingRight
         val scrollBaseBottom = binding.sidebarScroll.paddingBottom
 
-        ViewCompat.setOnApplyWindowInsetsListener(binding.leftSidebarDrawer) { _, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.drawerLayout) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
@@ -496,6 +495,7 @@ class MainActivity : AppCompatActivity() {
             )
             insets
         }
+        ViewCompat.requestApplyInsets(binding.drawerLayout)
 
         binding.sidebarGovtHeader.setOnClickListener {
             isGovtDropdownExpanded = !isGovtDropdownExpanded
@@ -526,13 +526,13 @@ class MainActivity : AppCompatActivity() {
 
         binding.sidebarPrivateContainer.removeAllViews()
         sidebarPrivateRows.clear()
-        for (industry in BdjobsIndustries.ALL) {
-            val row = buildSidebarItem(industry.name) {
+        for ((industryId, industryName) in BdjobsIndustries.ALL) {
+            val row = buildSidebarItem(industryName) {
                 if (currentNavTab != NavTab.JOBS) selectNavTab(NavTab.JOBS)
-                selectPrivateIndustryFromSidebar(industry.id)
+                selectPrivateIndustryFromSidebar(industryId)
                 binding.drawerLayout.closeDrawer(GravityCompat.START)
             }
-            sidebarPrivateRows[industry.id] = row
+            sidebarPrivateRows[industryId] = row
             binding.sidebarPrivateContainer.addView(row)
         }
         updateSidebarDropdownsUi()
@@ -793,10 +793,10 @@ class MainActivity : AppCompatActivity() {
                 maybeOpenPendingOrg()
             }.onFailure { err ->
                 binding.tvErrorBanner.visibility = View.VISIBLE
-                binding.tvErrorBanner.text = "Sync failed: ${err.message ?: "Network error"}"
+                binding.tvErrorBanner.text = getString(R.string.sync_failed_format, err.message ?: "Network error")
                 if (allOrgs.isEmpty()) {
                     binding.tvEmptyState.visibility = View.VISIBLE
-                    binding.tvEmptyState.text = "Could not load listings.\nPull down to retry."
+                    binding.tvEmptyState.text = getString(R.string.could_not_load_listings)
                 }
             }
         }
@@ -809,7 +809,7 @@ class MainActivity : AppCompatActivity() {
             val unitLabel = if (favOrgs.size == 1) "company" else "companies"
             updateGovtSourceUi()
             updateSidebarSelectionUi()
-            binding.tvSummaryLine.text = "Favorites • $sectorLabel (${favOrgs.size} $unitLabel)"
+            binding.tvSummaryLine.text = getString(R.string.favorites_summary_format, sectorLabel, favOrgs.size, unitLabel)
             applyFilters()
             return
         }
@@ -819,9 +819,6 @@ class MainActivity : AppCompatActivity() {
         } else {
             allOrgs
         }).filterNot { DeadlineUtils.isDeadlinePassed(it) }
-        val monthOrgs = scopedOrgs.filter {
-            DeadlineUtils.isInCurrentMonth(it.deadlineDateIso ?: it.jobCreatedAt)
-        }
         val urgentCount = scopedOrgs.count {
             val d = DeadlineUtils.daysRemaining(it.deadlineDateIso)
             d != null && d in 0L..5L
@@ -974,20 +971,20 @@ class MainActivity : AppCompatActivity() {
         val user = FirebaseFavoritesSync.currentUser(this)
         when {
             !configured -> {
-                binding.tvAccountStatus.text = "Firebase not configured yet (add app/google-services.json)"
+                binding.tvAccountStatus.text = getString(R.string.account_not_configured)
                 binding.tvAccountStatus.setTextColor(ContextCompat.getColor(this, R.color.cf_text_muted))
                 binding.layoutSignedOutActions.visibility = View.VISIBLE
                 binding.layoutSignedInActions.visibility = View.GONE
             }
             user != null -> {
                 val label = user.email?.takeIf { it.isNotBlank() } ?: user.uid
-                binding.tvAccountStatus.text = "Signed in as $label"
+                binding.tvAccountStatus.text = getString(R.string.account_signed_in_format, label)
                 binding.tvAccountStatus.setTextColor(ContextCompat.getColor(this, R.color.cf_green))
                 binding.layoutSignedOutActions.visibility = View.GONE
                 binding.layoutSignedInActions.visibility = View.VISIBLE
             }
             else -> {
-                binding.tvAccountStatus.text = "Not signed in (favorites saved locally)"
+                binding.tvAccountStatus.text = getString(R.string.account_not_signed_in)
                 binding.tvAccountStatus.setTextColor(ContextCompat.getColor(this, R.color.cf_text_secondary))
                 binding.layoutSignedOutActions.visibility = View.VISIBLE
                 binding.layoutSignedInActions.visibility = View.GONE
@@ -1149,7 +1146,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateTokenStatusUi() {
         val status = JwtUtils.inspectToken(AppPreferences.getToken(this))
         val accountPart = status.accountLabel?.let { " • $it" }.orEmpty()
-        binding.tvTokenStatus.text = "${status.formatSummary()}$accountPart"
+        binding.tvTokenStatus.text = getString(R.string.token_status_with_account, status.formatSummary(), accountPart)
 
         val statusColor = when {
             status.isExpired -> R.color.cf_red
@@ -1175,7 +1172,7 @@ class MainActivity : AppCompatActivity() {
         fun refreshDialogStatus(rawText: String) {
             val status = JwtUtils.inspectToken(rawText)
             val accountPart = status.accountLabel?.let { " ($it)" }.orEmpty()
-            tvDialogStatus.text = "${status.formatSummary()}$accountPart"
+            tvDialogStatus.text = getString(R.string.token_status_with_account, status.formatSummary(), accountPart)
             val color = when {
                 status.isExpired -> R.color.cf_red
                 status.isValidFormat -> R.color.cf_green
@@ -1217,7 +1214,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnPaste.setOnClickListener {
-            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
             val clipText = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
             val extracted = JwtUtils.extractJwtToken(clipText)
             if (extracted != null) {
@@ -1253,7 +1250,7 @@ class MainActivity : AppCompatActivity() {
     private fun checkForAppUpdate(manual: Boolean) {
         if (manual) {
             binding.btnCheckUpdates.isEnabled = false
-            binding.tvUpdateCheckStatus.text = "Checking GitHub Releases…"
+            binding.tvUpdateCheckStatus.text = getString(R.string.update_checking)
         }
         lifecycleScope.launch {
             val result = AppUpdateManager.checkForUpdateDetailed(this@MainActivity)
@@ -1265,7 +1262,7 @@ class MainActivity : AppCompatActivity() {
 
             when (result) {
                 is UpdateCheckResult.Available -> {
-                    binding.tvUpdateCheckStatus.text = "Update available: ${result.release.tagName}"
+                    binding.tvUpdateCheckStatus.text = getString(R.string.update_available_format, result.release.tagName)
                     showUpdateDialog(result.release)
                 }
                 is UpdateCheckResult.UpToDate -> {
@@ -1287,83 +1284,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showUpdateDialog(release: ReleaseInfo) {
-        val currentVer = AppUpdateManager.getCurrentVersionName(this)
-        val notes = release.notes.takeIf { it.isNotBlank() }
-            ?: "• Bug fixes and performance improvements"
-        val sizePart = if (release.apkSizeBytes > 0L) {
-            String.format(Locale.ENGLISH, " • %.1f MB", release.apkSizeBytes / (1024f * 1024f))
-        } else {
-            ""
-        }
-
-        val dialogBinding = DialogAppUpdateBinding.inflate(layoutInflater)
-        dialogBinding.tvUpdateTagPill.text = release.tagName
-        dialogBinding.tvUpdateMeta.text = "v$currentVer → ${release.tagName}$sizePart"
-        dialogBinding.tvUpdateNotes.text = notes
-
-        val dialog = AlertDialog.Builder(this)
-            .setView(dialogBinding.root)
-            .create()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-
-        dialogBinding.btnUpdateLater.setOnClickListener { dialog.dismiss() }
-        dialogBinding.btnUpdateNow.setOnClickListener {
-            dialog.dismiss()
-            if (AppUpdateManager.canRequestPackageInstalls(this)) {
-                startUpdateDownload(release)
-            } else {
-                pendingUpdateRelease = release
-                installPermissionLauncher.launch(
-                    AppUpdateManager.buildInstallPermissionIntent(this)
-                )
-            }
-        }
-        dialog.show()
-    }
-
-    private fun startUpdateDownload(release: ReleaseInfo) {
-        val sizePart = if (release.apkSizeBytes > 0L) {
-            String.format(Locale.ENGLISH, " • %.1f MB", release.apkSizeBytes / (1024f * 1024f))
-        } else {
-            ""
-        }
-        val dialogBinding = DialogAppDownloadBinding.inflate(layoutInflater)
-        dialogBinding.tvDownloadMeta.text = "${release.tagName}$sizePart"
-        dialogBinding.tvDownloadPercent.text = "0%"
-        dialogBinding.progressDownload.progress = 0
-        dialogBinding.tvDownloadStatus.text = "Connecting…"
-
-        val progressDialog = AlertDialog.Builder(this)
-            .setView(dialogBinding.root)
-            .setCancelable(false)
-            .create()
-        progressDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        progressDialog.show()
-
-        lifecycleScope.launch {
-            val result = AppUpdateManager.downloadAndInstallUpdate(
-                context = this@MainActivity,
-                release = release,
-                onProgress = { pct ->
-                    dialogBinding.progressDownload.progress = pct
-                    dialogBinding.tvDownloadPercent.text = "$pct%"
-                    dialogBinding.tvDownloadStatus.text = if (pct >= 100) {
-                        "Preparing installer…"
-                    } else {
-                        "Downloading APK…"
-                    }
-                }
+        AppUpdateDialogHelper.showUpdateDialog(this, release) { neededRelease ->
+            pendingUpdateRelease = neededRelease
+            installPermissionLauncher.launch(
+                AppUpdateManager.buildInstallPermissionIntent(this)
             )
-            if (!isFinishing && !isDestroyed) {
-                progressDialog.dismiss()
-            }
-            result.onFailure { err ->
-                Toast.makeText(
-                    this@MainActivity,
-                    "Update failed: ${err.message ?: "Download error"}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
         }
     }
 }
