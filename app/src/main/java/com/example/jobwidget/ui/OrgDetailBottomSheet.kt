@@ -208,7 +208,7 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                 onFavoriteClick = { post ->
                     val activeOrg = currentOrg ?: return@PostVacancyAdapter
                     val favIds = FirebaseFavoritesSync.toggleFavoritePostInMemory(activeOrg, post)
-                    updatePostsList(activeOrg, favIds)
+                    updatePostsList(activeOrg, favIds, animateDiff = true)
                     onFavoriteChanged?.invoke()
                     val appCtx = requireContext().applicationContext
                     viewLifecycleOwner.lifecycleScope.launch {
@@ -289,8 +289,16 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                 }
             }
 
-            private fun updatePostsList(org: GovtOrg, favIds: Set<Int>) {
-                postAdapter.submitPosts(sortPostsWithFavoritesFirst(org.posts, favIds), favIds)
+            private fun updatePostsList(
+                org: GovtOrg,
+                favIds: Set<Int>,
+                animateDiff: Boolean = false
+            ) {
+                postAdapter.submitPosts(
+                    sortPostsWithFavoritesFirst(org.posts, favIds),
+                    favIds,
+                    animateDiff = animateDiff
+                )
             }
 
             private fun renderOrg(org: GovtOrg) {
