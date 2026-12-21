@@ -17,6 +17,8 @@ object AppPreferences {
     private const val KEY_PRIVATE_INDUSTRY_ID = "private_industry_id"
     private const val KEY_GOVT_SOURCE_FILTER = "govt_source_filter_v2"
     private const val KEY_WIDGET_SECTOR_PREFIX = "widget_sector_"
+    private const val KEY_ACTIVE_FIREBASE_UID = "active_firebase_uid"
+    private const val KEY_PENDING_EMAIL_LINK = "pending_email_link"
     private const val CACHE_FILE_NAME = "cached_orgs_v1.json"
     private const val BPSC_CACHE_FILE_NAME = "cached_bpsc_orgs_v1.json"
     private const val BSCS_CACHE_FILE_NAME = "cached_bscs_orgs_v1.json"
@@ -182,7 +184,7 @@ object AppPreferences {
         writeOrgsToFile(context, orgs, fileName, syncKey, syncTimeMs)
     }
 
-    private fun orgToJson(org: GovtOrg): JSONObject {
+    internal fun orgToJson(org: GovtOrg): JSONObject {
         return JSONObject().apply {
             put("id", org.id)
             put("name", org.name)
@@ -226,7 +228,7 @@ object AppPreferences {
         }
     }
 
-    private fun jsonToOrg(
+    internal fun jsonToOrg(
         obj: JSONObject,
         defaultSector: JobSector,
         defaultGovtSource: GovtSource
@@ -341,13 +343,49 @@ object AppPreferences {
         }
     }
 
-    private data class FavoriteOrgRecord(
+    internal data class FavoriteOrgRecord(
         val org: GovtOrg,
         val favoritePostIds: MutableSet<Int>
     )
 
+    fun getActiveFirebaseUid(context: Context): String? {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_ACTIVE_FIREBASE_UID, null)
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    fun setActiveFirebaseUid(context: Context, uid: String?) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_ACTIVE_FIREBASE_UID, uid)
+            .apply()
+    }
+
+    fun getPendingEmailLink(context: Context): String? {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_PENDING_EMAIL_LINK, null)
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    fun setPendingEmailLink(context: Context, email: String?) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PENDING_EMAIL_LINK, email)
+            .apply()
+    }
+
+    private fun favoritesFileName(context: Context): String {
+        val uid = getActiveFirebaseUid(context)
+        return if (uid.isNullOrBlank()) {
+            FAVORITES_FILE_NAME
+        } else {
+            val safeUid = uid.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            "favorite_orgs_${safeUid}_v1.json"
+        }
+    }
+
     private fun readFavoriteRecords(context: Context): MutableList<FavoriteOrgRecord> {
-        val file = File(context.filesDir, FAVORITES_FILE_NAME)
+        val file = File(context.filesDir, favoritesFileName(context))
         if (!file.exists()) return mutableListOf()
         return try {
             val arr = JSONArray(file.readText())
@@ -382,7 +420,15 @@ object AppPreferences {
             obj.put("favoritePostIds", favArr)
             jsonArray.put(obj)
         }
-        File(context.filesDir, FAVORITES_FILE_NAME).writeText(jsonArray.toString())
+        File(context.filesDir, favoritesFileName(context)).writeText(jsonArray.toString())
+    }
+
+    internal fun getAllFavoriteRecords(context: Context): List<FavoriteOrgRecord> {
+        return readFavoriteRecords(context)
+    }
+
+    internal fun replaceAllFavoriteRecords(context: Context, records: List<FavoriteOrgRecord>) {
+        writeFavoriteRecords(context, records)
     }
 
     fun getFavoritePostIdsForOrg(context: Context, sector: JobSector, orgId: Int): Set<Int> {

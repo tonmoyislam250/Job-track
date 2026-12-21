@@ -35,11 +35,14 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.jobwidget.data.AppPreferences
 import com.example.jobwidget.data.BdjobsIndustries
 import com.example.jobwidget.data.DeadlineUtils
+import com.example.jobwidget.data.FirebaseFavoritesSync
 import com.example.jobwidget.data.GovtOrg
 import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobRepository
 import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.data.JwtUtils
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.common.api.ApiException
 import com.example.jobwidget.databinding.ActivityMainBinding
 import com.example.jobwidget.ui.BscsPortalActivity
 import com.example.jobwidget.ui.EdgeToEdgeUtils
@@ -131,6 +134,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val googleSignInLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+        try {
+            val account = task.getResult(ApiException::class.java)
+            val idToken = account.idToken
+            if (idToken.isNullOrBlank()) {
+                Toast.makeText(this, "Google Sign-In failed: missing ID token", Toast.LENGTH_LONG).show()
+                return@registerForActivityResult
+            }
+            lifecycleScope.launch {
+                val res = FirebaseFavoritesSync.signInWithGoogleIdToken(this@MainActivity, idToken)
+                res.onSuccess { user ->
+                    updateAccountUi()
+                    if (currentNavTab == NavTab.FAVORITES) updateUi()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Signed in as ${user.email ?: user.uid}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }.onFailure { err ->
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Sign-in failed: ${err.message ?: "Unknown error"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        } catch (e: ApiException) {
+            if (result.resultCode != RESULT_CANCELED) {
+                Toast.makeText(
+                    this,
+                    "Google Sign-In failed (code ${e.statusCode})",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -189,6 +232,13 @@ class MainActivity : AppCompatActivity() {
         maybeOpenPendingOrg()
 
         refreshFromApi(userInitiated = false)
+        handleIncomingEmailLinkIntent(intent)
+        if (FirebaseFavoritesSync.currentUser(this) != null) {
+            lifecycleScope.launch {
+                FirebaseFavoritesSync.syncFromCloud(this@MainActivity)
+                if (currentNavTab == NavTab.FAVORITES) updateUi()
+            }
+        }
         if (savedInstanceState == null) {
             checkForAppUpdate(manual = false)
         }
@@ -203,6 +253,7 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleIncomingEmailLinkIntent(intent)
         val launchSector = intent.getStringExtra(JobDeadlineWidgetProvider.EXTRA_SECTOR)?.let {
             runCatching { JobSector.valueOf(it) }.getOrNull()
         }
@@ -265,6 +316,10 @@ class MainActivity : AppCompatActivity() {
         binding.btnThemeSystem.setOnClickListener { setThemePreference(AppPreferences.THEME_SYSTEM) }
         binding.btnThemeLight.setOnClickListener { setThemePreference(AppPreferences.THEME_LIGHT) }
         binding.btnThemeDark.setOnClickListener { setThemePreference(AppPreferences.THEME_DARK) }
+        binding.btnSignInGoogle.setOnClickListener { launchGoogleSignIn() }
+        binding.btnSignInEmailLink.setOnClickListener { showEmailLinkDialog() }
+        binding.btnSyncFavorites.setOnClickListener { syncFavoritesNow() }
+        binding.btnSignOut.setOnClickListener { signOutAccount() }
         binding.btnCheckUpdates.setOnClickListener { checkForAppUpdate(manual = true) }
         binding.btnAddWidgetSettings.setOnClickListener { requestPinWidget() }
         binding.btnGenerateToken.setOnClickListener { launchTokenGenerator() }
@@ -276,6 +331,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvAppVersionInfo.text = "Installed: v$versionName (build $versionCode)"
 
         updateThemeControlsUi()
+        updateAccountUi()
         updateTokenStatusUi()
 
         binding.navFilterAll.setOnClickListener {
@@ -897,6 +953,161 @@ class MainActivity : AppCompatActivity() {
             }
         }
         sheet.show(supportFragmentManager, "OrgDetailBottomSheet")
+    }
+
+    private fun updateAccountUi() {
+        val configured = FirebaseFavoritesSync.isConfigured(this)
+        val user = FirebaseFavoritesSync.currentUser(this)
+        when {
+            !configured -> {
+                binding.tvAccountStatus.text = "Firebase not configured yet (add app/google-services.json)"
+                binding.tvAccountStatus.setTextColor(ContextCompat.getColor(this, R.color.cf_text_muted))
+                binding.layoutSignedOutActions.visibility = View.VISIBLE
+                binding.layoutSignedInActions.visibility = View.GONE
+            }
+            user != null -> {
+                val label = user.email?.takeIf { it.isNotBlank() } ?: user.uid
+                binding.tvAccountStatus.text = "Signed in as $label"
+                binding.tvAccountStatus.setTextColor(ContextCompat.getColor(this, R.color.cf_green))
+                binding.layoutSignedOutActions.visibility = View.GONE
+                binding.layoutSignedInActions.visibility = View.VISIBLE
+            }
+            else -> {
+                binding.tvAccountStatus.text = "Not signed in (favorites saved locally)"
+                binding.tvAccountStatus.setTextColor(ContextCompat.getColor(this, R.color.cf_text_secondary))
+                binding.layoutSignedOutActions.visibility = View.VISIBLE
+                binding.layoutSignedInActions.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun launchGoogleSignIn() {
+        val client = FirebaseFavoritesSync.buildGoogleSignInClient(this)
+        if (client == null) {
+            Toast.makeText(
+                this,
+                "Add app/google-services.json from Firebase Console first.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        googleSignInLauncher.launch(client.signInIntent)
+    }
+
+    private fun showEmailLinkDialog() {
+        if (!FirebaseFavoritesSync.isConfigured(this)) {
+            Toast.makeText(
+                this,
+                "Add app/google-services.json from Firebase Console first.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        val input = EditText(this).apply {
+            hint = "you@example.com"
+            inputType = android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setPadding(48, 32, 48, 16)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Sign in with Email Link")
+            .setMessage("Enter your email to receive a passwordless sign-in link.")
+            .setView(input)
+            .setPositiveButton("Send Link") { _, _ ->
+                val email = input.text?.toString()?.trim().orEmpty()
+                if (email.isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                    Toast.makeText(this, "Enter a valid email address", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                lifecycleScope.launch {
+                    val res = FirebaseFavoritesSync.sendEmailSignInLink(this@MainActivity, email)
+                    res.onSuccess {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Sign-in link sent to $email. Open it on this device.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Could not send link: ${err.message ?: "Error"}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun handleIncomingEmailLinkIntent(intent: Intent?) {
+        if (!FirebaseFavoritesSync.isIncomingEmailLink(this, intent)) return
+        val link = intent?.data?.toString() ?: return
+        val savedEmail = AppPreferences.getPendingEmailLink(this)
+        if (!savedEmail.isNullOrBlank()) {
+            completeEmailSignIn(savedEmail, link)
+        } else {
+            val input = EditText(this).apply {
+                hint = "Confirm your email"
+                inputType = android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                setPadding(48, 32, 48, 16)
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Complete Email Sign-In")
+                .setMessage("Enter the email address you used to request this sign-in link.")
+                .setView(input)
+                .setPositiveButton("Verify") { _, _ ->
+                    val email = input.text?.toString()?.trim().orEmpty()
+                    if (email.isNotEmpty()) completeEmailSignIn(email, link)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+    }
+
+    private fun completeEmailSignIn(email: String, link: String) {
+        lifecycleScope.launch {
+            val res = FirebaseFavoritesSync.completeEmailLinkSignIn(this@MainActivity, email, link)
+            res.onSuccess { user ->
+                updateAccountUi()
+                if (currentNavTab == NavTab.FAVORITES) updateUi()
+                Toast.makeText(
+                    this@MainActivity,
+                    "Signed in as ${user.email ?: user.uid}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }.onFailure { err ->
+                Toast.makeText(
+                    this@MainActivity,
+                    "Email sign-in failed: ${err.message ?: "Invalid or expired link"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun syncFavoritesNow() {
+        lifecycleScope.launch {
+            val res = FirebaseFavoritesSync.syncFromCloud(this@MainActivity)
+            res.onSuccess {
+                if (currentNavTab == NavTab.FAVORITES) updateUi()
+                Toast.makeText(this@MainActivity, "Favorites synced", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(
+                    this@MainActivity,
+                    "Sync failed: ${err.message ?: "Network error"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun signOutAccount() {
+        lifecycleScope.launch {
+            FirebaseFavoritesSync.signOut(this@MainActivity)
+            updateAccountUi()
+            if (currentNavTab == NavTab.FAVORITES) updateUi()
+            Toast.makeText(this@MainActivity, "Signed out", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun launchTokenGenerator() {

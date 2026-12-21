@@ -25,6 +25,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.jobwidget.R
 import com.example.jobwidget.data.AppPreferences
 import com.example.jobwidget.data.DeadlineUtils
+import com.example.jobwidget.data.FirebaseFavoritesSync
 import com.example.jobwidget.data.GovtOrg
 import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobPost
@@ -214,6 +215,10 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                     )
                     updatePostsList(activeOrg, favIds)
                     onFavoriteChanged?.invoke()
+                    val appCtx = requireContext().applicationContext
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        FirebaseFavoritesSync.pushOrgFavoriteToCloud(appCtx, activeOrg, favIds)
+                    }
                 }
             )
 
@@ -267,6 +272,18 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                     detailsJob = viewLifecycleOwner.lifecycleScope.launch {
                         val updated = repository.loadAllPostVacanciesForOrg(requireContext(), org)
                         AppPreferences.updateFavoriteOrgSnapshotIfPresent(requireContext(), updated)
+                        val updatedFavIds = AppPreferences.getFavoritePostIdsForOrg(
+                            requireContext(),
+                            updated.sector,
+                            updated.id
+                        )
+                        if (updatedFavIds.isNotEmpty()) {
+                            FirebaseFavoritesSync.pushOrgFavoriteToCloud(
+                                requireContext().applicationContext,
+                                updated,
+                                updatedFavIds
+                            )
+                        }
                         if (position in orgList.indices && orgList[position].id == updated.id) {
                             orgList[position] = updated
                         }

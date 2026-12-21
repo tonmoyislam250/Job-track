@@ -315,6 +315,144 @@
                     android:textColor="@color/cf_text_muted"
                     android:textSize="12.5sp" />
 
+                <!-- Card 0: Account & Cloud Favorites Sync -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:background="@drawable/bg_cf_org_box"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Account &amp; Cloud Favorites"
+                        android:textColor="@color/cf_text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvAccountStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Not signed in (favorites saved locally)"
+                        android:textColor="@color/cf_text_secondary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Sign in with Google or Email Link to save your favorites separately per account."
+                        android:textColor="@color/cf_text_muted"
+                        android:textSize="11.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutSignedOutActions"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSignInGoogle"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
+                            android:stateListAnimator="@null"
+                            android:text="Google Sign-In"
+                            android:textAllCaps="false"
+                            android:textColor="@color/white"
+                            android:textSize="12.5sp"
+                            app:autoSizeMaxTextSize="12.5sp"
+                            app:autoSizeMinTextSize="9.5sp"
+                            app:autoSizeTextType="uniform"
+                            app:backgroundTint="@color/cf_blue_primary"
+                            app:cornerRadius="6dp"
+                            app:elevation="0dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSignInEmailLink"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
+                            android:stateListAnimator="@null"
+                            android:text="Email Link"
+                            android:textAllCaps="false"
+                            android:textColor="@color/cf_text_primary"
+                            android:textSize="12.5sp"
+                            app:autoSizeMaxTextSize="12.5sp"
+                            app:autoSizeMinTextSize="9.5sp"
+                            app:autoSizeTextType="uniform"
+                            app:cornerRadius="6dp"
+                            app:elevation="0dp"
+                            app:strokeColor="@color/cf_border_strong" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layoutSignedInActions"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSyncFavorites"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
+                            android:stateListAnimator="@null"
+                            android:text="Sync Now"
+                            android:textAllCaps="false"
+                            android:textColor="@color/white"
+                            android:textSize="12.5sp"
+                            app:backgroundTint="@color/cf_blue_primary"
+                            app:cornerRadius="6dp"
+                            app:elevation="0dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSignOut"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
+                            android:stateListAnimator="@null"
+                            android:text="Sign Out"
+                            android:textAllCaps="false"
+                            android:textColor="@color/cf_text_primary"
+                            android:textSize="12.5sp"
+                            app:cornerRadius="6dp"
+                            app:elevation="0dp"
+                            app:strokeColor="@color/cf_border_strong" />
+                    </LinearLayout>
+                </LinearLayout>
+
                 <!-- Card 1: Theme Toggle -->
                 <LinearLayout
                     android:layout_width="match_parent"
