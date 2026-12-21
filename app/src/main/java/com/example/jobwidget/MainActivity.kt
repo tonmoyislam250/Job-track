@@ -44,6 +44,8 @@ import com.example.jobwidget.data.JwtUtils
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
 import com.example.jobwidget.databinding.ActivityMainBinding
+import com.example.jobwidget.databinding.DialogAppDownloadBinding
+import com.example.jobwidget.databinding.DialogAppUpdateBinding
 import com.example.jobwidget.ui.BscsPortalActivity
 import com.example.jobwidget.ui.EdgeToEdgeUtils
 import com.example.jobwidget.ui.OrgDetailBottomSheet
@@ -1258,59 +1260,54 @@ class MainActivity : AppCompatActivity() {
         val currentVer = AppUpdateManager.getCurrentVersionName(this)
         val notes = release.notes.takeIf { it.isNotBlank() }
             ?: "• Bug fixes and performance improvements"
-        val sizeMb = if (release.apkSizeBytes > 0L) {
-            String.format(Locale.ENGLISH, " (%.1f MB)", release.apkSizeBytes / (1024f * 1024f))
+        val sizePart = if (release.apkSizeBytes > 0L) {
+            String.format(Locale.ENGLISH, " • %.1f MB", release.apkSizeBytes / (1024f * 1024f))
         } else {
             ""
         }
-        AlertDialog.Builder(this)
-            .setTitle("Update Available (${release.tagName})")
-            .setMessage("Current: v$currentVer  →  Latest: ${release.tagName}$sizeMb\n\n$notes")
-            .setPositiveButton("Update Now") { _, _ ->
-                if (AppUpdateManager.canRequestPackageInstalls(this)) {
-                    startUpdateDownload(release)
-                } else {
-                    pendingUpdateRelease = release
-                    installPermissionLauncher.launch(
-                        AppUpdateManager.buildInstallPermissionIntent(this)
-                    )
-                }
+
+        val dialogBinding = DialogAppUpdateBinding.inflate(layoutInflater)
+        dialogBinding.tvUpdateTagPill.text = release.tagName
+        dialogBinding.tvUpdateMeta.text = "v$currentVer → ${release.tagName}$sizePart"
+        dialogBinding.tvUpdateNotes.text = notes
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogBinding.root)
+            .create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        dialogBinding.btnUpdateLater.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnUpdateNow.setOnClickListener {
+            dialog.dismiss()
+            if (AppUpdateManager.canRequestPackageInstalls(this)) {
+                startUpdateDownload(release)
+            } else {
+                pendingUpdateRelease = release
+                installPermissionLauncher.launch(
+                    AppUpdateManager.buildInstallPermissionIntent(this)
+                )
             }
-            .setNegativeButton("Later", null)
-            .show()
+        }
+        dialog.show()
     }
 
     private fun startUpdateDownload(release: ReleaseInfo) {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (20 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
+        val sizePart = if (release.apkSizeBytes > 0L) {
+            String.format(Locale.ENGLISH, " • %.1f MB", release.apkSizeBytes / (1024f * 1024f))
+        } else {
+            ""
         }
-        val statusText = TextView(this).apply {
-            text = "Downloading ${release.tagName}… 0%"
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cf_text_primary))
-            textSize = 14f
-        }
-        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = false
-            max = 100
-            progress = 0
-            val topMargin = (12 * resources.displayMetrics.density).toInt()
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                this.topMargin = topMargin
-            }
-        }
-        container.addView(statusText)
-        container.addView(progressBar)
+        val dialogBinding = DialogAppDownloadBinding.inflate(layoutInflater)
+        dialogBinding.tvDownloadMeta.text = "${release.tagName}$sizePart"
+        dialogBinding.tvDownloadPercent.text = "0%"
+        dialogBinding.progressDownload.progress = 0
+        dialogBinding.tvDownloadStatus.text = "Connecting…"
 
         val progressDialog = AlertDialog.Builder(this)
-            .setTitle("Updating App")
-            .setView(container)
+            .setView(dialogBinding.root)
             .setCancelable(false)
             .create()
+        progressDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         progressDialog.show()
 
         lifecycleScope.launch {
@@ -1318,8 +1315,13 @@ class MainActivity : AppCompatActivity() {
                 context = this@MainActivity,
                 release = release,
                 onProgress = { pct ->
-                    progressBar.progress = pct
-                    statusText.text = "Downloading ${release.tagName}… $pct%"
+                    dialogBinding.progressDownload.progress = pct
+                    dialogBinding.tvDownloadPercent.text = "$pct%"
+                    dialogBinding.tvDownloadStatus.text = if (pct >= 100) {
+                        "Preparing installer…"
+                    } else {
+                        "Downloading APK…"
+                    }
                 }
             )
             if (!isFinishing && !isDestroyed) {
