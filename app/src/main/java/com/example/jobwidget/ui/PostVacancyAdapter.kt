@@ -4,8 +4,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
-import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.example.jobwidget.R
 import com.example.jobwidget.data.JobPost
@@ -15,14 +13,18 @@ class PostVacancyAdapter(
     private val onPostClick: (JobPost) -> Unit,
     private val onPostLongClick: (JobPost) -> Unit = {},
     private val onFavoriteClick: (JobPost) -> Unit = {}
-) : ListAdapter<JobPost, PostVacancyAdapter.PostViewHolder>(DiffCallback) {
+) : RecyclerView.Adapter<PostVacancyAdapter.PostViewHolder>() {
 
+    private var items: List<JobPost> = emptyList()
     private var favoritePostIds: Set<Int> = emptySet()
 
-    fun updateFavoritePostIds(ids: Set<Int>) {
-        favoritePostIds = ids
+    fun submitPosts(posts: List<JobPost>, favIds: Set<Int>) {
+        items = posts
+        favoritePostIds = favIds
         notifyDataSetChanged()
     }
+
+    override fun getItemCount(): Int = items.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PostViewHolder {
         val binding = ItemPostVacancyBinding.inflate(
@@ -34,7 +36,7 @@ class PostVacancyAdapter(
     }
 
     override fun onBindViewHolder(holder: PostViewHolder, position: Int) {
-        holder.bind(getItem(position))
+        holder.bind(items[position])
     }
 
     inner class PostViewHolder(
@@ -88,10 +90,5 @@ class PostVacancyAdapter(
                 true
             }
         }
-    }
-
-    private object DiffCallback : DiffUtil.ItemCallback<JobPost>() {
-        override fun areItemsTheSame(oldItem: JobPost, newItem: JobPost): Boolean = oldItem.id == newItem.id
-        override fun areContentsTheSame(oldItem: JobPost, newItem: JobPost): Boolean = oldItem == newItem
     }
 }

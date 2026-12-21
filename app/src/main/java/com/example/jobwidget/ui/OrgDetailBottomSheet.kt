@@ -251,6 +251,7 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                 )
 
                 renderOrg(org)
+                pageBinding.rvPosts.scrollToPosition(0)
 
                 val needsDetailsFetch = if (org.sector == JobSector.PRIVATE) {
                     org.posts.any {
@@ -282,8 +283,7 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
             }
 
             private fun updatePostsList(org: GovtOrg, favIds: Set<Int>) {
-                postAdapter.updateFavoritePostIds(favIds)
-                postAdapter.submitList(sortPostsWithFavoritesFirst(org.posts, favIds))
+                postAdapter.submitPosts(sortPostsWithFavoritesFirst(org.posts, favIds), favIds)
             }
 
             private fun renderOrg(org: GovtOrg) {
