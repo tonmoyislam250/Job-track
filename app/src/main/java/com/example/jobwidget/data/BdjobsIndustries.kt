@@ -6,9 +6,11 @@ data class BdjobsIndustry(
 )
 
 object BdjobsIndustries {
+    const val ALL_JOBS_INDUSTRY_ID = 0
     const val DEFAULT_INDUSTRY_ID = 1
 
     val ALL: List<BdjobsIndustry> = listOf(
+        BdjobsIndustry(ALL_JOBS_INDUSTRY_ID, "All Jobs"),
         BdjobsIndustry(3, "Agro based Industry"),
         BdjobsIndustry(21, "Airline/ Travel/ Tourism"),
         BdjobsIndustry(5, "Architecture/ Engineering/ Construction"),

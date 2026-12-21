@@ -38,7 +38,13 @@ class BdjobsPrivateApiClient(
             industryId: Int = BdjobsIndustries.DEFAULT_INDUSTRY_ID,
             page: Int = 1,
             pageSize: Int = PAGE_SIZE
-        ): String = "$SEARCH_URL?industry=$industryId&rpp=$pageSize&pg=$page"
+        ): String {
+            return if (industryId == BdjobsIndustries.ALL_JOBS_INDUSTRY_ID) {
+                "$SEARCH_URL?rpp=$pageSize&pg=$page"
+            } else {
+                "$SEARCH_URL?industry=$industryId&rpp=$pageSize&pg=$page"
+            }
+        }
 
         fun defaultHttpClient(): OkHttpClient {
             return OkHttpClient.Builder()

@@ -385,11 +385,21 @@ class TeletalkParsingAndDeadlineTest {
 
     @Test
     fun bdjobsIndustries_andApiV1Parsing_supportAll28IndustriesAndStringSalary() {
-        assertEquals(28, BdjobsIndustries.ALL.size)
+        assertEquals(29, BdjobsIndustries.ALL.size)
+        assertEquals(BdjobsIndustries.ALL_JOBS_INDUSTRY_ID, BdjobsIndustries.ALL.first().id)
+        assertEquals("All Jobs", BdjobsIndustries.findById(BdjobsIndustries.ALL_JOBS_INDUSTRY_ID).name)
         assertEquals(1, BdjobsIndustries.DEFAULT_INDUSTRY_ID)
         assertEquals("Bank/ Non-Bank Fin. Institution", BdjobsIndustries.findById(1).name)
         assertEquals("Others", BdjobsIndustries.findById(-10).name)
         assertEquals("Bank/ Non-Bank Fin. Institution", BdjobsIndustries.findById(99999).name)
+        assertEquals(
+            "https://api.bdjobs.com/jobs/api/v1/JobSearch/GetJobSearch?rpp=50&pg=1",
+            BdjobsPrivateApiClient.buildSearchUrl(
+                industryId = BdjobsIndustries.ALL_JOBS_INDUSTRY_ID,
+                page = 1,
+                pageSize = 50
+            )
+        )
         assertEquals(
             "https://api.bdjobs.com/jobs/api/v1/JobSearch/GetJobSearch?industry=11&rpp=50&pg=2",
             BdjobsPrivateApiClient.buildSearchUrl(industryId = 11, page = 2, pageSize = 50)
