@@ -12,8 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.jobwidget.MainActivity
 import com.example.jobwidget.R
@@ -69,23 +67,7 @@ class LoginActivity : AppCompatActivity() {
 
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
-
-        val baseLeft = binding.loginRoot.paddingLeft
-        val baseTop = binding.loginRoot.paddingTop
-        val baseRight = binding.loginRoot.paddingRight
-        val baseBottom = binding.loginRoot.paddingBottom
-        ViewCompat.setOnApplyWindowInsetsListener(binding.loginRoot) { _, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            binding.loginRoot.setPadding(
-                baseLeft + bars.left,
-                baseTop + bars.top,
-                baseRight + bars.right,
-                baseBottom + bars.bottom
-            )
-            insets
-        }
+        EdgeToEdgeUtils.setup(this, binding.loginRoot, binding.loginRoot)
 
         binding.tabModeSignIn.setOnClickListener { setMode(signUp = false) }
         binding.tabModeSignUp.setOnClickListener { setMode(signUp = true) }
