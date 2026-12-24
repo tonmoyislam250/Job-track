@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import com.example.jobwidget.data.FirebaseFavoritesSync
 import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobRepository
+import com.example.jobwidget.notifications.DeadlineNotificationScheduler
 import java.util.concurrent.TimeUnit
 
 class JobSyncWorker(
@@ -31,6 +32,7 @@ class JobSyncWorker(
         val armyResult = repo.syncGovtSource(applicationContext, GovtSource.ARMY)
         val navyResult = repo.syncGovtSource(applicationContext, GovtSource.NAVY)
         val privateResult = repo.syncPrivateCompanies(applicationContext)
+        DeadlineNotificationScheduler.scheduleAll(applicationContext)
         return if (
             govtResult.isSuccess || bpscResult.isSuccess || ntrcaResult.isSuccess ||
             armyResult.isSuccess || navyResult.isSuccess ||

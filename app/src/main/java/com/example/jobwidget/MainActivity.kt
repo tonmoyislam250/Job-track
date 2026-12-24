@@ -2,6 +2,7 @@
 
 package com.example.jobwidget
 
+import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -33,6 +34,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.jobwidget.data.AppPreferences
 import com.example.jobwidget.data.BdjobsIndustries
+import com.example.jobwidget.data.BdrecruitCategory
 import com.example.jobwidget.data.DeadlineUtils
 import com.example.jobwidget.data.FirebaseFavoritesSync
 import com.example.jobwidget.data.GovtOrg
@@ -40,6 +42,8 @@ import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobRepository
 import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.data.JwtUtils
+import com.example.jobwidget.data.PrivateSource
+import com.example.jobwidget.notifications.DeadlineNotificationScheduler
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
 import com.example.jobwidget.databinding.ActivityMainBinding
@@ -86,14 +90,19 @@ class MainActivity : AppCompatActivity() {
     private var currentNavTab: NavTab = NavTab.JOBS
     private var currentSector: JobSector = JobSector.GOVT
     private var govtSourceFilter: GovtSourceFilter = GovtSourceFilter.TELETALK
+    private var privateSource: PrivateSource = PrivateSource.BDJOBS
     private var currentIndustryId: Int = BdjobsIndustries.DEFAULT_INDUSTRY_ID
+    private var currentBdrecruitCategoryId: Int = 0
+    private var bdrecruitCategories: List<BdrecruitCategory> = emptyList()
     private var searchQuery: String = ""
     private var pendingOrgIdToOpen: Int? = null
     private var pendingUpdateRelease: ReleaseInfo? = null
     private val sidebarGovtRows = mutableMapOf<GovtSourceFilter, TextView>()
     private val sidebarPrivateRows = mutableMapOf<Int, TextView>()
+    private val sidebarBdrecruitRows = mutableMapOf<Int, TextView>()
     private var isGovtDropdownExpanded: Boolean = false
     private var isPrivateDropdownExpanded: Boolean = false
+    private var isBdrecruitDropdownExpanded: Boolean = false
 
     companion object {
         private const val STATE_NAV_TAB = "state_nav_tab"
@@ -135,6 +144,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            rescheduleDeadlineNotifications()
+        } else {
+            updateNotificationControlsUi()
+        }
+    }
+
     private val googleSignInLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -151,6 +170,7 @@ class MainActivity : AppCompatActivity() {
                 res.onSuccess { user ->
                     updateAccountUi()
                     if (currentNavTab == NavTab.FAVORITES) updateUi()
+                    rescheduleDeadlineNotifications()
                     Toast.makeText(
                         this@MainActivity,
                         "Signed in as ${user.email ?: user.uid}",
@@ -193,7 +213,10 @@ class MainActivity : AppCompatActivity() {
         EdgeToEdgeUtils.setup(this, binding.topHeaderBar, binding.bottomNavBar)
 
         AppUpdateManager.cleanupOldApks(this)
+        privateSource = AppPreferences.getPrivateSource(this)
         currentIndustryId = AppPreferences.getPrivateIndustryId(this)
+        currentBdrecruitCategoryId = AppPreferences.getBdrecruitCategoryId(this)
+        bdrecruitCategories = AppPreferences.loadBdrecruitCategories(this)
         govtSourceFilter = runCatching {
             GovtSourceFilter.valueOf(AppPreferences.getGovtSourceFilter(this))
         }.getOrDefault(GovtSourceFilter.TELETALK)
@@ -238,12 +261,15 @@ class MainActivity : AppCompatActivity() {
         })
 
         JobSyncWorker.schedulePeriodic(this)
+        maybeRequestNotificationPermission()
+        rescheduleDeadlineNotifications()
 
         allOrgs = repository.getCachedOrgs(this, currentSector)
         updateUi()
         maybeOpenPendingOrg()
 
         refreshFromApi(userInitiated = false)
+        loadBdrecruitCategoriesFromApi()
         handleIncomingEmailLinkIntent(intent)
         if (FirebaseFavoritesSync.currentUser(this) != null) {
             lifecycleScope.launch {
@@ -328,6 +354,28 @@ class MainActivity : AppCompatActivity() {
         binding.btnThemeSystem.setOnClickListener { setThemePreference(AppPreferences.THEME_SYSTEM) }
         binding.btnThemeLight.setOnClickListener { setThemePreference(AppPreferences.THEME_LIGHT) }
         binding.btnThemeDark.setOnClickListener { setThemePreference(AppPreferences.THEME_DARK) }
+        binding.btnNotifOn.setOnClickListener {
+            AppPreferences.setDeadlineNotificationsEnabled(this, true)
+            maybeRequestNotificationPermission()
+            rescheduleDeadlineNotifications()
+        }
+        binding.btnNotifOff.setOnClickListener {
+            AppPreferences.setDeadlineNotificationsEnabled(this, false)
+            rescheduleDeadlineNotifications()
+        }
+        binding.btnNotifScopeFavorites.setOnClickListener {
+            AppPreferences.setDeadlineNotificationScope(this, AppPreferences.NOTIF_SCOPE_FAVORITES)
+            rescheduleDeadlineNotifications()
+        }
+        binding.btnNotifScopeAll.setOnClickListener {
+            AppPreferences.setDeadlineNotificationScope(this, AppPreferences.NOTIF_SCOPE_ALL)
+            rescheduleDeadlineNotifications()
+        }
+        binding.tvNotifStatus.setOnClickListener {
+            if (!DeadlineNotificationScheduler.hasNotificationPermission(this)) {
+                maybeRequestNotificationPermission()
+            }
+        }
         binding.btnSignInGoogle.setOnClickListener { launchGoogleSignIn() }
         binding.btnSignInEmailLink.setOnClickListener { showEmailLinkDialog() }
         binding.btnSyncFavorites.setOnClickListener { syncFavoritesNow() }
@@ -343,6 +391,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvAppVersionInfo.text = getString(R.string.installed_version_format, versionName, versionCode)
 
         updateThemeControlsUi()
+        updateNotificationControlsUi()
         updateAccountUi()
         updateTokenStatusUi()
 
@@ -516,6 +565,13 @@ class MainActivity : AppCompatActivity() {
             isPrivateDropdownExpanded = !isPrivateDropdownExpanded
             updateSidebarDropdownsUi()
         }
+        binding.sidebarBdrecruitHeader.setOnClickListener {
+            isBdrecruitDropdownExpanded = !isBdrecruitDropdownExpanded
+            updateSidebarDropdownsUi()
+            if (isBdrecruitDropdownExpanded && bdrecruitCategories.size <= 1) {
+                loadBdrecruitCategoriesFromApi()
+            }
+        }
 
         binding.sidebarGovtContainer.removeAllViews()
         sidebarGovtRows.clear()
@@ -546,8 +602,35 @@ class MainActivity : AppCompatActivity() {
             sidebarPrivateRows[industryId] = row
             binding.sidebarPrivateContainer.addView(row)
         }
+        rebuildBdrecruitSidebarRows()
         updateSidebarDropdownsUi()
         updateSidebarSelectionUi()
+    }
+
+    private fun rebuildBdrecruitSidebarRows() {
+        binding.sidebarBdrecruitContainer.removeAllViews()
+        sidebarBdrecruitRows.clear()
+        val cats = bdrecruitCategories.ifEmpty { AppPreferences.loadBdrecruitCategories(this) }
+        for (cat in cats) {
+            val label = if (cat.count > 0) "${cat.name} (${cat.count})" else cat.name
+            val row = buildSidebarItem(label) {
+                if (currentNavTab != NavTab.JOBS) selectNavTab(NavTab.JOBS)
+                selectBdrecruitCategoryFromSidebar(cat.id)
+                binding.drawerLayout.closeDrawer(GravityCompat.START)
+            }
+            sidebarBdrecruitRows[cat.id] = row
+            binding.sidebarBdrecruitContainer.addView(row)
+        }
+    }
+
+    private fun loadBdrecruitCategoriesFromApi() {
+        lifecycleScope.launch {
+            repository.syncBdrecruitCategories(this@MainActivity).onSuccess { categories ->
+                bdrecruitCategories = categories
+                rebuildBdrecruitSidebarRows()
+                updateSidebarSelectionUi()
+            }
+        }
     }
 
     private fun updateSidebarDropdownsUi() {
@@ -556,6 +639,9 @@ class MainActivity : AppCompatActivity() {
 
         binding.sidebarPrivateContainer.visibility = if (isPrivateDropdownExpanded) View.VISIBLE else View.GONE
         binding.ivPrivateChevron.rotation = if (isPrivateDropdownExpanded) 180f else 0f
+
+        binding.sidebarBdrecruitContainer.visibility = if (isBdrecruitDropdownExpanded) View.VISIBLE else View.GONE
+        binding.ivBdrecruitChevron.rotation = if (isBdrecruitDropdownExpanded) 180f else 0f
     }
 
     private fun buildSidebarItem(label: String, onClick: () -> Unit): TextView {
@@ -598,25 +684,41 @@ class MainActivity : AppCompatActivity() {
         styleSidebarRow(binding.navFilterUrgent, filterMode == FilterMode.URGENT)
 
         val isGovt = currentSector == JobSector.GOVT
+        val isBdjobs = !isGovt && privateSource == PrivateSource.BDJOBS
+        val isBdrecruit = !isGovt && privateSource == PrivateSource.BDRECRUIT
+
         binding.tvGovtSelectedHint.text = govtSourceFilter.label
         binding.tvGovtSelectedHint.setTextColor(
             ContextCompat.getColor(this, if (isGovt) R.color.cf_blue else R.color.cf_text_secondary)
         )
         binding.tvPrivateSelectedHint.text = BdjobsIndustries.findById(currentIndustryId).name
         binding.tvPrivateSelectedHint.setTextColor(
-            ContextCompat.getColor(this, if (!isGovt) R.color.cf_blue else R.color.cf_text_secondary)
+            ContextCompat.getColor(this, if (isBdjobs) R.color.cf_blue else R.color.cf_text_secondary)
+        )
+        val activeBdrecruitCat = bdrecruitCategories.firstOrNull { it.id == currentBdrecruitCategoryId }
+        binding.tvBdrecruitSelectedHint.text = activeBdrecruitCat?.name ?: "All Categories"
+        binding.tvBdrecruitSelectedHint.setTextColor(
+            ContextCompat.getColor(this, if (isBdrecruit) R.color.cf_blue else R.color.cf_text_secondary)
         )
 
         sidebarGovtRows.forEach { (source, view) ->
             styleSidebarRow(view, isGovt && govtSourceFilter == source)
         }
         sidebarPrivateRows.forEach { (indId, view) ->
-            styleSidebarRow(view, !isGovt && currentIndustryId == indId)
+            styleSidebarRow(view, isBdjobs && currentIndustryId == indId)
+        }
+        sidebarBdrecruitRows.forEach { (catId, view) ->
+            styleSidebarRow(view, isBdrecruit && currentBdrecruitCategoryId == catId)
         }
     }
 
     private fun selectPrivateIndustryFromSidebar(industryId: Int) {
+        val changedSource = privateSource != PrivateSource.BDJOBS
         val changedIndustry = currentIndustryId != industryId
+        if (changedSource) {
+            privateSource = PrivateSource.BDJOBS
+            AppPreferences.setPrivateSource(this, PrivateSource.BDJOBS)
+        }
         if (changedIndustry) {
             currentIndustryId = industryId
             AppPreferences.setPrivateIndustryId(this, currentIndustryId)
@@ -625,7 +727,36 @@ class MainActivity : AppCompatActivity() {
             selectSector(JobSector.PRIVATE)
             return
         }
-        if (!changedIndustry) return
+        if (!changedSource && !changedIndustry) return
+
+        updateSectorButtonsUi()
+        binding.tvErrorBanner.visibility = View.GONE
+        allOrgs = repository.getCachedOrgs(this, JobSector.PRIVATE)
+        updateUi()
+        binding.rvOrgs.scrollToPosition(0)
+        animateListTransition()
+        JobDeadlineWidgetProvider.notifyDataChanged(this)
+        if (allOrgs.isEmpty()) {
+            refreshFromApi(userInitiated = false)
+        }
+    }
+
+    private fun selectBdrecruitCategoryFromSidebar(categoryId: Int) {
+        val changedSource = privateSource != PrivateSource.BDRECRUIT
+        val changedCategory = currentBdrecruitCategoryId != categoryId
+        if (changedSource) {
+            privateSource = PrivateSource.BDRECRUIT
+            AppPreferences.setPrivateSource(this, PrivateSource.BDRECRUIT)
+        }
+        if (changedCategory) {
+            currentBdrecruitCategoryId = categoryId
+            AppPreferences.setBdrecruitCategoryId(this, categoryId)
+        }
+        if (currentSector != JobSector.PRIVATE) {
+            selectSector(JobSector.PRIVATE)
+            return
+        }
+        if (!changedSource && !changedCategory) return
 
         updateSectorButtonsUi()
         binding.tvErrorBanner.visibility = View.GONE
@@ -747,7 +878,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshFromApi(userInitiated: Boolean = true) {
         val targetSector = currentSector
+        val targetPrivateSource = privateSource
         val targetIndustryId = currentIndustryId
+        val targetBdrecruitCategoryId = currentBdrecruitCategoryId
         val targetGovtSource = govtSourceFilter
 
         if (targetSector == JobSector.GOVT && targetGovtSource == GovtSourceFilter.BSCS) {
@@ -763,7 +896,16 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             val result = if (targetSector == JobSector.PRIVATE) {
-                repository.syncPrivateCompanies(this@MainActivity, targetIndustryId)
+                if (targetPrivateSource == PrivateSource.BDRECRUIT) {
+                    repository.syncBdrecruitCategories(this@MainActivity).onSuccess { categories ->
+                        bdrecruitCategories = categories
+                        rebuildBdrecruitSidebarRows()
+                        updateSidebarSelectionUi()
+                    }
+                    repository.syncBdrecruitJobs(this@MainActivity, targetBdrecruitCategoryId)
+                } else {
+                    repository.syncPrivateCompanies(this@MainActivity, targetIndustryId)
+                }
             } else {
                 val singleSource = targetGovtSource.source
                 if (singleSource != null) {
@@ -790,7 +932,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             if (targetSector != currentSector ||
-                (targetSector == JobSector.PRIVATE && targetIndustryId != currentIndustryId)
+                (targetSector == JobSector.PRIVATE && targetPrivateSource != privateSource) ||
+                (targetSector == JobSector.PRIVATE && targetPrivateSource == PrivateSource.BDJOBS && targetIndustryId != currentIndustryId) ||
+                (targetSector == JobSector.PRIVATE && targetPrivateSource == PrivateSource.BDRECRUIT && targetBdrecruitCategoryId != currentBdrecruitCategoryId)
             ) {
                 return@launch
             }
@@ -802,6 +946,7 @@ class MainActivity : AppCompatActivity() {
                 allOrgs = orgs
                 updateUi()
                 maybeOpenPendingOrg()
+                rescheduleDeadlineNotifications()
             }.onFailure { err ->
                 binding.tvErrorBanner.visibility = View.VISIBLE
                 binding.tvErrorBanner.text = getString(R.string.sync_failed_format, err.message ?: "Network error")
@@ -843,8 +988,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         val industryName = BdjobsIndustries.findById(currentIndustryId).name
+        val bdrecruitCatName = bdrecruitCategories
+            .firstOrNull { it.id == currentBdrecruitCategoryId }
+            ?.name ?: "All Categories"
         val unitLabel = if (currentSector == JobSector.PRIVATE) {
-            "companies ($industryName)"
+            if (privateSource == PrivateSource.BDRECRUIT) {
+                "companies (bdRecruit • $bdrecruitCatName)"
+            } else {
+                "companies ($industryName)"
+            }
         } else {
             when (govtSourceFilter) {
                 GovtSourceFilter.ALL -> "govt listings"
@@ -853,7 +1005,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val loadingLabel = if (currentSector == JobSector.PRIVATE) {
-            "Loading $industryName companies from Bdjobs…"
+            if (privateSource == PrivateSource.BDRECRUIT) {
+                "Loading $bdrecruitCatName jobs from bdRecruit…"
+            } else {
+                "Loading $industryName companies from Bdjobs…"
+            }
         } else if (govtSourceFilter == GovtSourceFilter.BSCS) {
             "BB eRecruitment (BSCS) — Tap banner above to open portal & import"
         } else {
@@ -865,7 +1021,11 @@ class MainActivity : AppCompatActivity() {
             FilterMode.THIS_MONTH -> monthLabel
             FilterMode.URGENT -> "≤5d"
         }
-        val sourceTag = if (currentSector == JobSector.PRIVATE) industryName else govtSourceFilter.label
+        val sourceTag = if (currentSector == JobSector.PRIVATE) {
+            if (privateSource == PrivateSource.BDRECRUIT) "bdRecruit • $bdrecruitCatName" else industryName
+        } else {
+            govtSourceFilter.label
+        }
 
         updateGovtSourceUi()
         updateSidebarSelectionUi()
@@ -973,6 +1133,7 @@ class MainActivity : AppCompatActivity() {
             if (currentNavTab == NavTab.FAVORITES) {
                 updateUi()
             }
+            updateNotificationControlsUi()
         }
         sheet.show(supportFragmentManager, "OrgDetailBottomSheet")
     }
@@ -1120,6 +1281,45 @@ class MainActivity : AppCompatActivity() {
             allOrgs = repository.getCachedOrgs(this, JobSector.PRIVATE)
         }
         updateUi()
+        rescheduleDeadlineNotifications()
+    }
+
+    private fun maybeRequestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            AppPreferences.isDeadlineNotificationsEnabled(this) &&
+            !DeadlineNotificationScheduler.hasNotificationPermission(this)
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun rescheduleDeadlineNotifications() {
+        DeadlineNotificationScheduler.scheduleAll(this)
+        updateNotificationControlsUi()
+    }
+
+    private fun updateNotificationControlsUi() {
+        val enabled = AppPreferences.isDeadlineNotificationsEnabled(this)
+        val scope = AppPreferences.getDeadlineNotificationScope(this)
+        val hasPerm = DeadlineNotificationScheduler.hasNotificationPermission(this)
+
+        styleTab(binding.btnNotifOn, enabled)
+        styleTab(binding.btnNotifOff, !enabled)
+        binding.layoutNotifScope.visibility = if (enabled) View.VISIBLE else View.GONE
+        styleTab(binding.btnNotifScopeFavorites, scope == AppPreferences.NOTIF_SCOPE_FAVORITES)
+        styleTab(binding.btnNotifScopeAll, scope == AppPreferences.NOTIF_SCOPE_ALL)
+
+        val scheduledCount = DeadlineNotificationScheduler.getScheduledCount(this)
+        binding.tvNotifStatus.text = when {
+            !enabled -> "Deadline reminders are turned off"
+            !hasPerm -> "Notification permission required — tap here to allow"
+            scheduledCount == 0 -> if (scope == AppPreferences.NOTIF_SCOPE_FAVORITES) {
+                "Active • Favorite a job to schedule its 6 reminders"
+            } else {
+                "Active • No upcoming deadlines to schedule"
+            }
+            else -> "Active • $scheduledCount upcoming reminder${if (scheduledCount == 1) "" else "s"} scheduled"
+        }
     }
 
     private fun syncFavoritesNow() {
@@ -1142,6 +1342,7 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "Signing out…", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
             FirebaseFavoritesSync.signOut(this@MainActivity)
+            DeadlineNotificationScheduler.scheduleAll(this@MainActivity)
             startActivity(
                 Intent(this@MainActivity, LoginActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK

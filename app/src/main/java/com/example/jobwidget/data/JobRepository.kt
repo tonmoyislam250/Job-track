@@ -12,7 +12,8 @@ class JobRepository(
     private val bpscApiClient: BpscApiClient = BpscApiClient(),
     private val ntrcaApiClient: NtrcaApiClient = NtrcaApiClient(),
     private val defenseApiClient: DefenseForcesApiClient = DefenseForcesApiClient(),
-    private val privateApiClient: BdjobsPrivateApiClient = BdjobsPrivateApiClient()
+    private val privateApiClient: BdjobsPrivateApiClient = BdjobsPrivateApiClient(),
+    private val bdrecruitApiClient: BdrecruitApiClient = BdrecruitApiClient()
 ) {
     fun getCachedOrgs(context: Context, sector: JobSector = JobSector.GOVT): List<GovtOrg> {
         return AppPreferences.loadCachedOrgs(context, sector)
@@ -71,6 +72,31 @@ class JobRepository(
             )
             JobDeadlineWidgetProvider.notifyDataChanged(context)
             Result.success(enriched)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun syncBdrecruitCategories(context: Context): Result<List<BdrecruitCategory>> =
+        withContext(Dispatchers.IO) {
+            return@withContext try {
+                val categories = bdrecruitApiClient.fetchCategories()
+                AppPreferences.saveBdrecruitCategories(context, categories)
+                Result.success(categories)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    suspend fun syncBdrecruitJobs(
+        context: Context,
+        categoryId: Int = AppPreferences.getBdrecruitCategoryId(context)
+    ): Result<List<GovtOrg>> = withContext(Dispatchers.IO) {
+        return@withContext try {
+            val orgs = bdrecruitApiClient.fetchJobs(categoryId = categoryId)
+            AppPreferences.saveBdrecruitOrgs(context, categoryId, orgs)
+            JobDeadlineWidgetProvider.notifyDataChanged(context)
+            Result.success(orgs)
         } catch (e: Exception) {
             Result.failure(e)
         }

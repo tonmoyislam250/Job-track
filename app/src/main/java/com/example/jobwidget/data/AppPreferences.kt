@@ -15,16 +15,26 @@ object AppPreferences {
     private const val KEY_LAST_PRIVATE_SYNC_MS = "last_private_sync_ms"
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_PRIVATE_INDUSTRY_ID = "private_industry_id"
+    private const val KEY_PRIVATE_SOURCE = "private_source"
+    private const val KEY_BDRECRUIT_CATEGORY_ID = "bdrecruit_category_id"
+    private const val KEY_BDRECRUIT_CATEGORIES_JSON = "bdrecruit_categories_json"
     private const val KEY_GOVT_SOURCE_FILTER = "govt_source_filter_v2"
     private const val KEY_WIDGET_SECTOR_PREFIX = "widget_sector_"
     private const val KEY_ACTIVE_FIREBASE_UID = "active_firebase_uid"
     private const val KEY_PENDING_EMAIL_LINK = "pending_email_link"
+    private const val KEY_DEADLINE_NOTIFS_ENABLED = "deadline_notifs_enabled"
+    private const val KEY_DEADLINE_NOTIFS_SCOPE = "deadline_notifs_scope"
+
+    const val NOTIF_SCOPE_FAVORITES = "favorites"
+    const val NOTIF_SCOPE_ALL = "all"
     private const val CACHE_FILE_NAME = "cached_orgs_v1.json"
     private const val BPSC_CACHE_FILE_NAME = "cached_bpsc_orgs_v1.json"
     private const val BSCS_CACHE_FILE_NAME = "cached_bscs_orgs_v1.json"
 
     private fun privateCacheFileName(industryId: Int): String = "cached_private_orgs_ind_${industryId}_v1.json"
     private fun privateSyncKey(industryId: Int): String = "${KEY_LAST_PRIVATE_SYNC_MS}_ind_$industryId"
+    private fun bdrecruitCacheFileName(categoryId: Int): String = "cached_bdrecruit_orgs_cat_${categoryId}_v1.json"
+    private fun bdrecruitSyncKey(categoryId: Int): String = "last_bdrecruit_sync_ms_cat_$categoryId"
 
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
@@ -60,6 +70,95 @@ object AppPreferences {
         FirebaseFavoritesSync.pushSettingsInBackground(context)
     }
 
+    fun getPrivateSource(context: Context): PrivateSource {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_PRIVATE_SOURCE, PrivateSource.BDJOBS.name)
+        return raw?.let { runCatching { PrivateSource.valueOf(it) }.getOrNull() } ?: PrivateSource.BDJOBS
+    }
+
+    fun setPrivateSource(context: Context, source: PrivateSource) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PRIVATE_SOURCE, source.name)
+            .apply()
+    }
+
+    fun getBdrecruitCategoryId(context: Context): Int {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_BDRECRUIT_CATEGORY_ID, 0)
+    }
+
+    fun setBdrecruitCategoryId(context: Context, categoryId: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_BDRECRUIT_CATEGORY_ID, categoryId)
+            .apply()
+    }
+
+    fun saveBdrecruitCategories(context: Context, categories: List<BdrecruitCategory>) {
+        val arr = JSONArray()
+        for (cat in categories) {
+            arr.put(JSONObject().apply {
+                put("id", cat.id)
+                put("name", cat.name)
+                put("slug", cat.slug)
+                put("count", cat.count)
+            })
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_BDRECRUIT_CATEGORIES_JSON, arr.toString())
+            .apply()
+    }
+
+    fun loadBdrecruitCategories(context: Context): List<BdrecruitCategory> {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_BDRECRUIT_CATEGORIES_JSON, null)
+            ?.takeIf { it.isNotBlank() } ?: return BdrecruitApiClient.DEFAULT_CATEGORIES
+        return try {
+            val arr = JSONArray(raw)
+            val list = ArrayList<BdrecruitCategory>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                list.add(
+                    BdrecruitCategory(
+                        id = obj.optInt("id", 0),
+                        name = obj.optString("name", ""),
+                        slug = obj.optString("slug", ""),
+                        count = obj.optInt("count", 0)
+                    )
+                )
+            }
+            list.ifEmpty { BdrecruitApiClient.DEFAULT_CATEGORIES }
+        } catch (_: Exception) {
+            BdrecruitApiClient.DEFAULT_CATEGORIES
+        }
+    }
+
+    fun saveBdrecruitOrgs(
+        context: Context,
+        categoryId: Int,
+        orgs: List<GovtOrg>,
+        syncTimeMs: Long = System.currentTimeMillis()
+    ) {
+        writeOrgsToFile(
+            context = context,
+            orgs = orgs,
+            fileName = bdrecruitCacheFileName(categoryId),
+            syncKey = bdrecruitSyncKey(categoryId),
+            syncTimeMs = syncTimeMs
+        )
+    }
+
+    fun loadBdrecruitOrgs(context: Context, categoryId: Int): List<GovtOrg> {
+        return readOrgsFromFile(
+            context = context,
+            fileName = bdrecruitCacheFileName(categoryId),
+            defaultSector = JobSector.PRIVATE,
+            defaultGovtSource = GovtSource.TELETALK
+        )
+    }
+
     fun getGovtSourceFilter(context: Context): String {
         return FirebaseFavoritesSync.memoryGovtSourceFilter ?: GovtSource.TELETALK.name
     }
@@ -76,7 +175,11 @@ object AppPreferences {
     ): Long {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return if (sector == JobSector.PRIVATE) {
-            prefs.getLong(privateSyncKey(privateIndustryId), 0L)
+            if (getPrivateSource(context) == PrivateSource.BDRECRUIT) {
+                prefs.getLong(bdrecruitSyncKey(getBdrecruitCategoryId(context)), 0L)
+            } else {
+                prefs.getLong(privateSyncKey(privateIndustryId), 0L)
+            }
         } else {
             GovtSource.entries.maxOf { getGovtSourceSyncMs(context, it) }
         }
@@ -301,6 +404,9 @@ object AppPreferences {
         privateIndustryId: Int = getPrivateIndustryId(context)
     ): List<GovtOrg> {
         if (sector == JobSector.PRIVATE) {
+            if (getPrivateSource(context) == PrivateSource.BDRECRUIT) {
+                return loadBdrecruitOrgs(context, getBdrecruitCategoryId(context))
+            }
             return readOrgsFromFile(
                 context = context,
                 fileName = privateCacheFileName(privateIndustryId),
@@ -341,6 +447,32 @@ object AppPreferences {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_PENDING_EMAIL_LINK, email)
+            .apply()
+    }
+
+    fun isDeadlineNotificationsEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DEADLINE_NOTIFS_ENABLED, true)
+    }
+
+    fun setDeadlineNotificationsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DEADLINE_NOTIFS_ENABLED, enabled)
+            .apply()
+    }
+
+    fun getDeadlineNotificationScope(context: Context): String {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_DEADLINE_NOTIFS_SCOPE, NOTIF_SCOPE_FAVORITES)
+        return if (raw == NOTIF_SCOPE_ALL) NOTIF_SCOPE_ALL else NOTIF_SCOPE_FAVORITES
+    }
+
+    fun setDeadlineNotificationScope(context: Context, scope: String) {
+        val resolved = if (scope == NOTIF_SCOPE_ALL) NOTIF_SCOPE_ALL else NOTIF_SCOPE_FAVORITES
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DEADLINE_NOTIFS_SCOPE, resolved)
             .apply()
     }
 }

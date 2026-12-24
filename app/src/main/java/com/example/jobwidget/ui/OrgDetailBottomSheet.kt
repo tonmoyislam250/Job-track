@@ -31,6 +31,7 @@ import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobPost
 import com.example.jobwidget.data.JobRepository
 import com.example.jobwidget.data.JobSector
+import com.example.jobwidget.notifications.DeadlineNotificationScheduler
 import com.example.jobwidget.databinding.BottomSheetOrgDetailBinding
 import com.example.jobwidget.databinding.BottomSheetOrgDetailPagerBinding
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -211,6 +212,7 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                     updatePostsList(activeOrg, favIds, animateDiff = true)
                     onFavoriteChanged?.invoke()
                     val appCtx = requireContext().applicationContext
+                    DeadlineNotificationScheduler.scheduleAll(appCtx)
                     viewLifecycleOwner.lifecycleScope.launch {
                         FirebaseFavoritesSync.pushOrgFavoriteToCloud(appCtx, activeOrg, favIds)
                     }
@@ -268,8 +270,10 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                         val updated = repository.loadAllPostVacanciesForOrg(requireContext(), org)
                         val updatedFavIds = FirebaseFavoritesSync.updateFavoriteOrgSnapshotInMemoryIfPresent(updated)
                         if (updatedFavIds != null) {
+                            val appCtx = requireContext().applicationContext
+                            DeadlineNotificationScheduler.scheduleAll(appCtx)
                             FirebaseFavoritesSync.pushOrgFavoriteToCloud(
-                                requireContext().applicationContext,
+                                appCtx,
                                 updated,
                                 updatedFavIds
                             )

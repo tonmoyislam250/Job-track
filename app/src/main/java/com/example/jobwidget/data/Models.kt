@@ -11,7 +11,16 @@ import java.util.Locale
 
 enum class JobSector { GOVT, PRIVATE }
 
+enum class PrivateSource { BDJOBS, BDRECRUIT }
+
 enum class GovtSource { TELETALK, BPSC, BSCS, NTRCA, ARMY, NAVY }
+
+data class BdrecruitCategory(
+    val id: Int,
+    val name: String,
+    val slug: String,
+    val count: Int
+)
 
 data class JobPost(
     val id: Int,
