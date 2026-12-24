@@ -60,9 +60,12 @@ import com.example.jobwidget.updater.ReleaseInfo
 import com.example.jobwidget.updater.UpdateCheckResult
 import com.example.jobwidget.widget.JobDeadlineWidgetProvider
 import com.example.jobwidget.worker.JobSyncWorker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -97,6 +100,7 @@ class MainActivity : AppCompatActivity() {
     private var searchQuery: String = ""
     private var pendingOrgIdToOpen: Int? = null
     private var pendingUpdateRelease: ReleaseInfo? = null
+    private var rescheduleNotificationsJob: Job? = null
     private val sidebarGovtRows = mutableMapOf<GovtSourceFilter, TextView>()
     private val sidebarPrivateRows = mutableMapOf<Int, TextView>()
     private val sidebarBdrecruitRows = mutableMapOf<Int, TextView>()
@@ -1294,8 +1298,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun rescheduleDeadlineNotifications() {
-        DeadlineNotificationScheduler.scheduleAll(this)
-        updateNotificationControlsUi()
+        rescheduleNotificationsJob?.cancel()
+        val appCtx = applicationContext
+        rescheduleNotificationsJob = lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                DeadlineNotificationScheduler.scheduleAll(appCtx)
+            }
+            updateNotificationControlsUi()
+        }
     }
 
     private fun updateNotificationControlsUi() {

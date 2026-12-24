@@ -67,6 +67,7 @@ object DeadlineNotificationScheduler {
     private const val PREFS_NAME = "deadline_notifications_prefs"
     private const val KEY_SCHEDULED_ALARMS = "scheduled_alarms"
     private const val KEY_SENT_ALARMS = "sent_alarms"
+    private const val MAX_CONCURRENT_ALARMS = 250
 
     private const val EXTRA_ALARM_KEY = "extra_alarm_key"
     private const val EXTRA_ORG_ID = "extra_org_id"
@@ -251,7 +252,9 @@ object DeadlineNotificationScheduler {
                 prefs.getStringSet(KEY_SENT_ALARMS, emptySet()).orEmpty(),
                 now
             )
-            val desiredSpecs = specs.filterNot { sentKeys.contains(it.alarmKey) }
+            val desiredSpecs = specs
+                .filterNot { sentKeys.contains(it.alarmKey) }
+                .take(MAX_CONCURRENT_ALARMS)
             val desiredRequestCodes = desiredSpecs.map { it.requestCode }.toSet()
 
             val toCancel = previouslyScheduled.filter { entry ->
@@ -263,7 +266,9 @@ object DeadlineNotificationScheduler {
             val newEncoded = LinkedHashSet<String>(desiredSpecs.size)
             for (spec in desiredSpecs) {
                 val pendingIntent = buildAlarmPendingIntent(appCtx, spec, PendingIntent.FLAG_UPDATE_CURRENT)
-                scheduleExactOrInexact(alarmManager, spec.triggerAt.toEpochMilli(), pendingIntent)
+                if (!scheduleExactOrInexact(alarmManager, spec.triggerAt.toEpochMilli(), pendingIntent)) {
+                    break
+                }
                 newEncoded.add("${spec.requestCode}|${spec.alarmKey}")
             }
 
@@ -272,7 +277,7 @@ object DeadlineNotificationScheduler {
                 .putStringSet(KEY_SENT_ALARMS, sentKeys)
                 .apply()
 
-            return desiredSpecs.size
+            return newEncoded.size
         }
     }
 
@@ -351,8 +356,8 @@ object DeadlineNotificationScheduler {
         alarmManager: AlarmManager,
         triggerAtMillis: Long,
         pendingIntent: PendingIntent
-    ) {
-        try {
+    ): Boolean {
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (alarmManager.canScheduleExactAlarms()) {
                     alarmManager.setExactAndAllowWhileIdle(
@@ -374,12 +379,21 @@ object DeadlineNotificationScheduler {
                     pendingIntent
                 )
             }
+            true
         } catch (_: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerAtMillis,
-                pendingIntent
-            )
+            try {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAtMillis,
+                    pendingIntent
+                )
+                true
+            } catch (_: Exception) {
+                false
+            }
+        } catch (_: Exception) {
+            // e.g. IllegalStateException when OEM/Android reaches concurrent alarm limit
+            false
         }
     }
 
