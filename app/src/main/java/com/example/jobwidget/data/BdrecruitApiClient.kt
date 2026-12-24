@@ -15,19 +15,50 @@ class BdrecruitApiClient(
         .build()
 ) {
     fun fetchCategories(): List<BdrecruitCategory> {
-        val url = "$BASE_URL/wp-json/wp/v2/job_listing_category?per_page=100&hide_empty=true"
-        val body = executeGet(url)
-        return parseCategoriesJson(body)
+        val merged = fetchPaginatedJsonArray(
+            urlForPage = { page ->
+                "$BASE_URL/wp-json/wp/v2/job_listing_category?per_page=100&hide_empty=true&page=$page"
+            },
+            maxPages = MAX_CATEGORY_PAGES
+        )
+        return parseCategoriesArray(merged)
     }
 
-    fun fetchJobs(categoryId: Int = 0, perPage: Int = 60): List<GovtOrg> {
+    fun fetchJobs(categoryId: Int = 0, perPage: Int = 100): List<GovtOrg> {
         val catParam = if (categoryId > 0) "&job_listing_category=$categoryId" else ""
-        val url = "$BASE_URL/wp-json/wp/v2/job_listing?per_page=$perPage&page=1$catParam"
-        val body = executeGet(url)
-        return parseJobsJson(body)
+        val merged = fetchPaginatedJsonArray(
+            urlForPage = { page ->
+                "$BASE_URL/wp-json/wp/v2/job_listing?per_page=$perPage&page=$page$catParam"
+            },
+            maxPages = MAX_JOB_PAGES
+        )
+        return parseJobsArray(merged)
     }
 
-    private fun executeGet(url: String): String {
+    private fun fetchPaginatedJsonArray(
+        urlForPage: (Int) -> String,
+        maxPages: Int
+    ): JSONArray {
+        val (firstBody, totalPages) = executeGetWithTotalPages(urlForPage(1))
+        if (firstBody.isBlank()) return JSONArray()
+        val combined = JSONArray(firstBody)
+        val pagesToFetch = totalPages.coerceIn(1, maxPages)
+        for (page in 2..pagesToFetch) {
+            try {
+                val (pageBody, _) = executeGetWithTotalPages(urlForPage(page))
+                if (pageBody.isBlank()) continue
+                val pageArr = JSONArray(pageBody)
+                for (i in 0 until pageArr.length()) {
+                    combined.put(pageArr.get(i))
+                }
+            } catch (_: Exception) {
+                break
+            }
+        }
+        return combined
+    }
+
+    private fun executeGetWithTotalPages(url: String): Pair<String, Int> {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
@@ -39,12 +70,15 @@ class BdrecruitApiClient(
             if (!response.isSuccessful) {
                 throw IOException("bdRecruit HTTP ${response.code}")
             }
-            return body
+            val totalPages = response.header("X-WP-TotalPages")?.toIntOrNull() ?: 1
+            return body to totalPages
         }
     }
 
     companion object {
         private const val BASE_URL = "https://bdrecruit.net"
+        private const val MAX_JOB_PAGES = 10
+        private const val MAX_CATEGORY_PAGES = 5
         private const val DEFAULT_SITE_LOGO =
             "https://bdrecruit.net/wp-content/uploads/2025/09/Untitled-design.png"
 
@@ -54,7 +88,10 @@ class BdrecruitApiClient(
 
         internal fun parseCategoriesJson(jsonString: String): List<BdrecruitCategory> {
             if (jsonString.isBlank()) return DEFAULT_CATEGORIES
-            val arr = JSONArray(jsonString)
+            return parseCategoriesArray(JSONArray(jsonString))
+        }
+
+        internal fun parseCategoriesArray(arr: JSONArray): List<BdrecruitCategory> {
             val parsed = ArrayList<BdrecruitCategory>(arr.length())
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
@@ -74,7 +111,10 @@ class BdrecruitApiClient(
 
         internal fun parseJobsJson(jsonString: String): List<GovtOrg> {
             if (jsonString.isBlank()) return emptyList()
-            val arr = JSONArray(jsonString)
+            return parseJobsArray(JSONArray(jsonString))
+        }
+
+        internal fun parseJobsArray(arr: JSONArray): List<GovtOrg> {
             val groupedByCompany = LinkedHashMap<String, MutableList<JobPost>>()
             val companyLogos = HashMap<String, String>()
             val companyLocations = HashMap<String, String>()
