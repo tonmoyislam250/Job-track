@@ -11,7 +11,18 @@ import java.util.Locale
 
 enum class JobSector { GOVT, PRIVATE }
 
-enum class PrivateSource { BDJOBS, BDRECRUIT }
+enum class PrivateSource { BDJOBS, BDRECRUIT, NEXTJOBZ }
+
+enum class NextjobzCategory(val id: Int, val label: String) {
+    PRIVATE(0, "Private"),
+    GOVT(1, "Govt."),
+    SPOTTED(2, "Spotted"),
+    AKIJ_FAMILY(3, "Akij Family");
+
+    companion object {
+        fun fromId(id: Int): NextjobzCategory = entries.firstOrNull { it.id == id } ?: PRIVATE
+    }
+}
 
 enum class GovtSource { TELETALK, BPSC, BSCS, NTRCA, ARMY, NAVY }
 

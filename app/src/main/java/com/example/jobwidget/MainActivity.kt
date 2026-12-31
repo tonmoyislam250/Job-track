@@ -42,6 +42,7 @@ import com.example.jobwidget.data.GovtSource
 import com.example.jobwidget.data.JobRepository
 import com.example.jobwidget.data.JobSector
 import com.example.jobwidget.data.JwtUtils
+import com.example.jobwidget.data.NextjobzCategory
 import com.example.jobwidget.data.PrivateSource
 import com.example.jobwidget.notifications.DeadlineNotificationScheduler
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -97,6 +98,7 @@ class MainActivity : AppCompatActivity() {
     private var currentIndustryId: Int = BdjobsIndustries.DEFAULT_INDUSTRY_ID
     private var currentBdrecruitCategoryId: Int = 0
     private var bdrecruitCategories: List<BdrecruitCategory> = emptyList()
+    private var currentNextjobzCategoryId: Int = NextjobzCategory.PRIVATE.id
     private var searchQuery: String = ""
     private var pendingOrgIdToOpen: Int? = null
     private var pendingUpdateRelease: ReleaseInfo? = null
@@ -104,9 +106,11 @@ class MainActivity : AppCompatActivity() {
     private val sidebarGovtRows = mutableMapOf<GovtSourceFilter, TextView>()
     private val sidebarPrivateRows = mutableMapOf<Int, TextView>()
     private val sidebarBdrecruitRows = mutableMapOf<Int, TextView>()
+    private val sidebarNextjobzRows = mutableMapOf<Int, TextView>()
     private var isGovtDropdownExpanded: Boolean = false
     private var isPrivateDropdownExpanded: Boolean = false
     private var isBdrecruitDropdownExpanded: Boolean = false
+    private var isNextjobzDropdownExpanded: Boolean = false
 
     companion object {
         private const val STATE_NAV_TAB = "state_nav_tab"
@@ -221,6 +225,7 @@ class MainActivity : AppCompatActivity() {
         currentIndustryId = AppPreferences.getPrivateIndustryId(this)
         currentBdrecruitCategoryId = AppPreferences.getBdrecruitCategoryId(this)
         bdrecruitCategories = AppPreferences.loadBdrecruitCategories(this)
+        currentNextjobzCategoryId = AppPreferences.getNextjobzCategoryId(this)
         govtSourceFilter = runCatching {
             GovtSourceFilter.valueOf(AppPreferences.getGovtSourceFilter(this))
         }.getOrDefault(GovtSourceFilter.TELETALK)
@@ -383,7 +388,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnSignInGoogle.setOnClickListener { launchGoogleSignIn() }
         binding.btnSignInEmailLink.setOnClickListener { showEmailLinkDialog() }
         binding.btnSyncFavorites.setOnClickListener { syncFavoritesNow() }
-        binding.btnSignOut.setOnClickListener { signOutAccount() }
+        binding.btnSignOut.setOnClickListener { confirmSignOutAccount() }
         binding.btnCheckUpdates.setOnClickListener { checkForAppUpdate(manual = true) }
         binding.btnAddWidgetSettings.setOnClickListener { requestPinWidget() }
         binding.btnGenerateToken.setOnClickListener { launchTokenGenerator() }
@@ -576,6 +581,10 @@ class MainActivity : AppCompatActivity() {
                 loadBdrecruitCategoriesFromApi()
             }
         }
+        binding.sidebarNextjobzHeader.setOnClickListener {
+            isNextjobzDropdownExpanded = !isNextjobzDropdownExpanded
+            updateSidebarDropdownsUi()
+        }
 
         binding.sidebarGovtContainer.removeAllViews()
         sidebarGovtRows.clear()
@@ -607,8 +616,23 @@ class MainActivity : AppCompatActivity() {
             binding.sidebarPrivateContainer.addView(row)
         }
         rebuildBdrecruitSidebarRows()
+        rebuildNextjobzSidebarRows()
         updateSidebarDropdownsUi()
         updateSidebarSelectionUi()
+    }
+
+    private fun rebuildNextjobzSidebarRows() {
+        binding.sidebarNextjobzContainer.removeAllViews()
+        sidebarNextjobzRows.clear()
+        for (cat in NextjobzCategory.entries) {
+            val row = buildSidebarItem(cat.label) {
+                if (currentNavTab != NavTab.JOBS) selectNavTab(NavTab.JOBS)
+                selectNextjobzCategoryFromSidebar(cat.id)
+                binding.drawerLayout.closeDrawer(GravityCompat.START)
+            }
+            sidebarNextjobzRows[cat.id] = row
+            binding.sidebarNextjobzContainer.addView(row)
+        }
     }
 
     private fun rebuildBdrecruitSidebarRows() {
@@ -646,6 +670,9 @@ class MainActivity : AppCompatActivity() {
 
         binding.sidebarBdrecruitContainer.visibility = if (isBdrecruitDropdownExpanded) View.VISIBLE else View.GONE
         binding.ivBdrecruitChevron.rotation = if (isBdrecruitDropdownExpanded) 180f else 0f
+
+        binding.sidebarNextjobzContainer.visibility = if (isNextjobzDropdownExpanded) View.VISIBLE else View.GONE
+        binding.ivNextjobzChevron.rotation = if (isNextjobzDropdownExpanded) 180f else 0f
     }
 
     private fun buildSidebarItem(label: String, onClick: () -> Unit): TextView {
@@ -690,6 +717,7 @@ class MainActivity : AppCompatActivity() {
         val isGovt = currentSector == JobSector.GOVT
         val isBdjobs = !isGovt && privateSource == PrivateSource.BDJOBS
         val isBdrecruit = !isGovt && privateSource == PrivateSource.BDRECRUIT
+        val isNextjobz = !isGovt && privateSource == PrivateSource.NEXTJOBZ
 
         binding.tvGovtSelectedHint.text = govtSourceFilter.label
         binding.tvGovtSelectedHint.setTextColor(
@@ -704,6 +732,10 @@ class MainActivity : AppCompatActivity() {
         binding.tvBdrecruitSelectedHint.setTextColor(
             ContextCompat.getColor(this, if (isBdrecruit) R.color.cf_blue else R.color.cf_text_secondary)
         )
+        binding.tvNextjobzSelectedHint.text = NextjobzCategory.fromId(currentNextjobzCategoryId).label
+        binding.tvNextjobzSelectedHint.setTextColor(
+            ContextCompat.getColor(this, if (isNextjobz) R.color.cf_blue else R.color.cf_text_secondary)
+        )
 
         sidebarGovtRows.forEach { (source, view) ->
             styleSidebarRow(view, isGovt && govtSourceFilter == source)
@@ -713,6 +745,9 @@ class MainActivity : AppCompatActivity() {
         }
         sidebarBdrecruitRows.forEach { (catId, view) ->
             styleSidebarRow(view, isBdrecruit && currentBdrecruitCategoryId == catId)
+        }
+        sidebarNextjobzRows.forEach { (catId, view) ->
+            styleSidebarRow(view, isNextjobz && currentNextjobzCategoryId == catId)
         }
     }
 
@@ -755,6 +790,35 @@ class MainActivity : AppCompatActivity() {
         if (changedCategory) {
             currentBdrecruitCategoryId = categoryId
             AppPreferences.setBdrecruitCategoryId(this, categoryId)
+        }
+        if (currentSector != JobSector.PRIVATE) {
+            selectSector(JobSector.PRIVATE)
+            return
+        }
+        if (!changedSource && !changedCategory) return
+
+        updateSectorButtonsUi()
+        binding.tvErrorBanner.visibility = View.GONE
+        allOrgs = repository.getCachedOrgs(this, JobSector.PRIVATE)
+        updateUi()
+        binding.rvOrgs.scrollToPosition(0)
+        animateListTransition()
+        JobDeadlineWidgetProvider.notifyDataChanged(this)
+        if (allOrgs.isEmpty()) {
+            refreshFromApi(userInitiated = false)
+        }
+    }
+
+    private fun selectNextjobzCategoryFromSidebar(categoryId: Int) {
+        val changedSource = privateSource != PrivateSource.NEXTJOBZ
+        val changedCategory = currentNextjobzCategoryId != categoryId
+        if (changedSource) {
+            privateSource = PrivateSource.NEXTJOBZ
+            AppPreferences.setPrivateSource(this, PrivateSource.NEXTJOBZ)
+        }
+        if (changedCategory) {
+            currentNextjobzCategoryId = categoryId
+            AppPreferences.setNextjobzCategoryId(this, categoryId)
         }
         if (currentSector != JobSector.PRIVATE) {
             selectSector(JobSector.PRIVATE)
@@ -885,6 +949,7 @@ class MainActivity : AppCompatActivity() {
         val targetPrivateSource = privateSource
         val targetIndustryId = currentIndustryId
         val targetBdrecruitCategoryId = currentBdrecruitCategoryId
+        val targetNextjobzCategoryId = currentNextjobzCategoryId
         val targetGovtSource = govtSourceFilter
 
         if (targetSector == JobSector.GOVT && targetGovtSource == GovtSourceFilter.BSCS) {
@@ -900,15 +965,21 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             val result = if (targetSector == JobSector.PRIVATE) {
-                if (targetPrivateSource == PrivateSource.BDRECRUIT) {
-                    repository.syncBdrecruitCategories(this@MainActivity).onSuccess { categories ->
-                        bdrecruitCategories = categories
-                        rebuildBdrecruitSidebarRows()
-                        updateSidebarSelectionUi()
+                when (targetPrivateSource) {
+                    PrivateSource.BDRECRUIT -> {
+                        repository.syncBdrecruitCategories(this@MainActivity).onSuccess { categories ->
+                            bdrecruitCategories = categories
+                            rebuildBdrecruitSidebarRows()
+                            updateSidebarSelectionUi()
+                        }
+                        repository.syncBdrecruitJobs(this@MainActivity, targetBdrecruitCategoryId)
                     }
-                    repository.syncBdrecruitJobs(this@MainActivity, targetBdrecruitCategoryId)
-                } else {
-                    repository.syncPrivateCompanies(this@MainActivity, targetIndustryId)
+                    PrivateSource.NEXTJOBZ -> {
+                        repository.syncNextjobzJobs(this@MainActivity, targetNextjobzCategoryId)
+                    }
+                    PrivateSource.BDJOBS -> {
+                        repository.syncPrivateCompanies(this@MainActivity, targetIndustryId)
+                    }
                 }
             } else {
                 val singleSource = targetGovtSource.source
@@ -938,7 +1009,8 @@ class MainActivity : AppCompatActivity() {
             if (targetSector != currentSector ||
                 (targetSector == JobSector.PRIVATE && targetPrivateSource != privateSource) ||
                 (targetSector == JobSector.PRIVATE && targetPrivateSource == PrivateSource.BDJOBS && targetIndustryId != currentIndustryId) ||
-                (targetSector == JobSector.PRIVATE && targetPrivateSource == PrivateSource.BDRECRUIT && targetBdrecruitCategoryId != currentBdrecruitCategoryId)
+                (targetSector == JobSector.PRIVATE && targetPrivateSource == PrivateSource.BDRECRUIT && targetBdrecruitCategoryId != currentBdrecruitCategoryId) ||
+                (targetSector == JobSector.PRIVATE && targetPrivateSource == PrivateSource.NEXTJOBZ && targetNextjobzCategoryId != currentNextjobzCategoryId)
             ) {
                 return@launch
             }
@@ -995,11 +1067,12 @@ class MainActivity : AppCompatActivity() {
         val bdrecruitCatName = bdrecruitCategories
             .firstOrNull { it.id == currentBdrecruitCategoryId }
             ?.name ?: "All Categories"
+        val nextjobzCatName = NextjobzCategory.fromId(currentNextjobzCategoryId).label
         val unitLabel = if (currentSector == JobSector.PRIVATE) {
-            if (privateSource == PrivateSource.BDRECRUIT) {
-                "companies (bdRecruit • $bdrecruitCatName)"
-            } else {
-                "companies ($industryName)"
+            when (privateSource) {
+                PrivateSource.BDRECRUIT -> "companies (bdRecruit • $bdrecruitCatName)"
+                PrivateSource.NEXTJOBZ -> "companies (Nextjobz • $nextjobzCatName)"
+                PrivateSource.BDJOBS -> "companies ($industryName)"
             }
         } else {
             when (govtSourceFilter) {
@@ -1009,10 +1082,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val loadingLabel = if (currentSector == JobSector.PRIVATE) {
-            if (privateSource == PrivateSource.BDRECRUIT) {
-                "Loading $bdrecruitCatName jobs from bdRecruit…"
-            } else {
-                "Loading $industryName companies from Bdjobs…"
+            when (privateSource) {
+                PrivateSource.BDRECRUIT -> "Loading $bdrecruitCatName jobs from bdRecruit…"
+                PrivateSource.NEXTJOBZ -> "Loading $nextjobzCatName jobs from Nextjobz…"
+                PrivateSource.BDJOBS -> "Loading $industryName companies from Bdjobs…"
             }
         } else if (govtSourceFilter == GovtSourceFilter.BSCS) {
             "BB eRecruitment (BSCS) — Tap banner above to open portal & import"
@@ -1026,7 +1099,11 @@ class MainActivity : AppCompatActivity() {
             FilterMode.URGENT -> "≤5d"
         }
         val sourceTag = if (currentSector == JobSector.PRIVATE) {
-            if (privateSource == PrivateSource.BDRECRUIT) "bdRecruit • $bdrecruitCatName" else industryName
+            when (privateSource) {
+                PrivateSource.BDRECRUIT -> "bdRecruit • $bdrecruitCatName"
+                PrivateSource.NEXTJOBZ -> "Nextjobz • $nextjobzCatName"
+                PrivateSource.BDJOBS -> industryName
+            }
         } else {
             govtSourceFilter.label
         }
@@ -1346,6 +1423,17 @@ class MainActivity : AppCompatActivity() {
                 ).show()
             }
         }
+    }
+
+    private fun confirmSignOutAccount() {
+        AlertDialog.Builder(this)
+            .setTitle("Log out")
+            .setMessage("Are you sure you want to log out?")
+            .setPositiveButton("OK") { _, _ ->
+                signOutAccount()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun signOutAccount() {

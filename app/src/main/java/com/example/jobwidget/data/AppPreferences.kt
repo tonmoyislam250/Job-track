@@ -18,6 +18,7 @@ object AppPreferences {
     private const val KEY_PRIVATE_SOURCE = "private_source"
     private const val KEY_BDRECRUIT_CATEGORY_ID = "bdrecruit_category_id"
     private const val KEY_BDRECRUIT_CATEGORIES_JSON = "bdrecruit_categories_json"
+    private const val KEY_NEXTJOBZ_CATEGORY_ID = "nextjobz_category_id"
     private const val KEY_GOVT_SOURCE_FILTER = "govt_source_filter_v2"
     private const val KEY_WIDGET_SECTOR_PREFIX = "widget_sector_"
     private const val KEY_ACTIVE_FIREBASE_UID = "active_firebase_uid"
@@ -35,6 +36,8 @@ object AppPreferences {
     private fun privateSyncKey(industryId: Int): String = "${KEY_LAST_PRIVATE_SYNC_MS}_ind_$industryId"
     private fun bdrecruitCacheFileName(categoryId: Int): String = "cached_bdrecruit_orgs_cat_${categoryId}_v1.json"
     private fun bdrecruitSyncKey(categoryId: Int): String = "last_bdrecruit_sync_ms_cat_$categoryId"
+    private fun nextjobzCacheFileName(categoryId: Int): String = "cached_nextjobz_orgs_cat_${categoryId}_v1.json"
+    private fun nextjobzSyncKey(categoryId: Int): String = "last_nextjobz_sync_ms_cat_$categoryId"
 
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
@@ -159,6 +162,42 @@ object AppPreferences {
         )
     }
 
+    fun getNextjobzCategoryId(context: Context): Int {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_NEXTJOBZ_CATEGORY_ID, NextjobzCategory.PRIVATE.id)
+    }
+
+    fun setNextjobzCategoryId(context: Context, categoryId: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_NEXTJOBZ_CATEGORY_ID, categoryId)
+            .apply()
+    }
+
+    fun saveNextjobzOrgs(
+        context: Context,
+        categoryId: Int,
+        orgs: List<GovtOrg>,
+        syncTimeMs: Long = System.currentTimeMillis()
+    ) {
+        writeOrgsToFile(
+            context = context,
+            orgs = orgs,
+            fileName = nextjobzCacheFileName(categoryId),
+            syncKey = nextjobzSyncKey(categoryId),
+            syncTimeMs = syncTimeMs
+        )
+    }
+
+    fun loadNextjobzOrgs(context: Context, categoryId: Int): List<GovtOrg> {
+        return readOrgsFromFile(
+            context = context,
+            fileName = nextjobzCacheFileName(categoryId),
+            defaultSector = JobSector.PRIVATE,
+            defaultGovtSource = GovtSource.TELETALK
+        )
+    }
+
     fun getGovtSourceFilter(context: Context): String {
         return FirebaseFavoritesSync.memoryGovtSourceFilter ?: GovtSource.TELETALK.name
     }
@@ -175,10 +214,10 @@ object AppPreferences {
     ): Long {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return if (sector == JobSector.PRIVATE) {
-            if (getPrivateSource(context) == PrivateSource.BDRECRUIT) {
-                prefs.getLong(bdrecruitSyncKey(getBdrecruitCategoryId(context)), 0L)
-            } else {
-                prefs.getLong(privateSyncKey(privateIndustryId), 0L)
+            when (getPrivateSource(context)) {
+                PrivateSource.BDRECRUIT -> prefs.getLong(bdrecruitSyncKey(getBdrecruitCategoryId(context)), 0L)
+                PrivateSource.NEXTJOBZ -> prefs.getLong(nextjobzSyncKey(getNextjobzCategoryId(context)), 0L)
+                PrivateSource.BDJOBS -> prefs.getLong(privateSyncKey(privateIndustryId), 0L)
             }
         } else {
             GovtSource.entries.maxOf { getGovtSourceSyncMs(context, it) }
@@ -404,15 +443,16 @@ object AppPreferences {
         privateIndustryId: Int = getPrivateIndustryId(context)
     ): List<GovtOrg> {
         if (sector == JobSector.PRIVATE) {
-            if (getPrivateSource(context) == PrivateSource.BDRECRUIT) {
-                return loadBdrecruitOrgs(context, getBdrecruitCategoryId(context))
+            return when (getPrivateSource(context)) {
+                PrivateSource.BDRECRUIT -> loadBdrecruitOrgs(context, getBdrecruitCategoryId(context))
+                PrivateSource.NEXTJOBZ -> loadNextjobzOrgs(context, getNextjobzCategoryId(context))
+                PrivateSource.BDJOBS -> readOrgsFromFile(
+                    context = context,
+                    fileName = privateCacheFileName(privateIndustryId),
+                    defaultSector = JobSector.PRIVATE,
+                    defaultGovtSource = GovtSource.TELETALK
+                )
             }
-            return readOrgsFromFile(
-                context = context,
-                fileName = privateCacheFileName(privateIndustryId),
-                defaultSector = JobSector.PRIVATE,
-                defaultGovtSource = GovtSource.TELETALK
-            )
         }
         return GovtSource.entries.flatMap { loadGovtSourceOrgs(context, it) }
     }
