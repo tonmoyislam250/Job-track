@@ -135,6 +135,7 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
 
         binding.rvOrgDetailPager.layoutManager = layoutManager
         binding.rvOrgDetailPager.adapter = pagerAdapter
+        binding.rvOrgDetailPager.isNestedScrollingEnabled = false
         snapHelper.attachToRecyclerView(binding.rvOrgDetailPager)
 
         binding.tvSwipeHint.visibility = if (orgList.size > 1) View.VISIBLE else View.GONE
@@ -148,6 +149,12 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                 val pos = layoutManager.getPosition(snapView)
                 if (pos != RecyclerView.NO_POSITION) {
                     updatePositionIndicator(pos)
+                }
+            }
+
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    binding.root.requestLayout()
                 }
             }
         })
@@ -414,6 +421,7 @@ class OrgDetailBottomSheet : BottomSheetDialogFragment() {
                 if (!hasExtraTabs && tab != DetailTab.POSTS) return
                 activeTab = tab
                 renderActiveTab(hasExtraTabs, animate = true)
+                binding.root.requestLayout()
             }
 
             private fun renderActiveTab(hasExtraTabs: Boolean, animate: Boolean = false) {

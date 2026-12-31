@@ -36,7 +36,7 @@ object AppUpdateManager {
     private const val REPO_SLUG = "tonmoyislam250/Job-track"
     private const val LATEST_RELEASE_API_URL =
         "https://api.github.com/repos/$REPO_SLUG/releases/latest"
-    private const val LATEST_RELEASE_WEB_URL =
+    const val LATEST_RELEASE_WEB_URL =
         "https://github.com/$REPO_SLUG/releases/latest"
     private const val RELEASES_ATOM_URL =
         "https://github.com/$REPO_SLUG/releases.atom"

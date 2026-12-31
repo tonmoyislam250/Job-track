@@ -390,6 +390,13 @@ class MainActivity : AppCompatActivity() {
         binding.btnSyncFavorites.setOnClickListener { syncFavoritesNow() }
         binding.btnSignOut.setOnClickListener { confirmSignOutAccount() }
         binding.btnCheckUpdates.setOnClickListener { checkForAppUpdate(manual = true) }
+        binding.btnLatestReleaseUrl.setOnClickListener {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(AppUpdateManager.LATEST_RELEASE_WEB_URL)))
+            }.onFailure {
+                Toast.makeText(this, "No browser found to open release page", Toast.LENGTH_SHORT).show()
+            }
+        }
         binding.btnAddWidgetSettings.setOnClickListener { requestPinWidget() }
         binding.btnGenerateToken.setOnClickListener { launchTokenGenerator() }
         binding.btnTokenSettings.setOnClickListener { showTokenDialog() }
